@@ -1,0 +1,4 @@
+{"code":"HC-23H15","name":"HP/HC 23h15","type":"Standard","unit":"kVA","period":2,"periods":[
+{"code":"HEURES CREUSES","level":"blue","type":"hc","label":"Creuses"},
+{"code":"HEURES PLEINES","level":"blue","type":"hp","label":"Pleines"}
+]}
