@@ -1,4 +1,4 @@
-{"code":"BBR","name":"Tempo","type":"Historique","unit":"kVA","period":6,"periods":[
+{"code":"_TEMPO","name":"Tempo","type":"Historique","unit":"kVA","period":6,"periods":[
 {"code":"HCJB","level":"blue","type":"hc","label":"Creuses Bleu"},
 {"code":"HPJB","level":"blue","type":"hp","label":"Pleines Bleu"},
 {"code":"HCJW","level":"white","type":"hc","label":"Creuses Blanc"},
