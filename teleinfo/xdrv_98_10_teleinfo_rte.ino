@@ -3,7 +3,9 @@ xdrv_98_10_teleinfo_rte.ino - Handle access to RTE server for Tempo, Pointe and 
 
   Only compatible with ESP32
 
-  Copyright (C) 2022-2025  Nicolas Bernaerts
+  Copyright (C) 2022-2026  Nicolas Bernaerts
+
+  Version history :
     06/10/2022 v1.0 - Creation 
     21/10/2022 v1.1 - Add sandbox management (with day shift to have green/orange/red on current day)
     09/02/2023 v1.2 - Disable wifi sleep to avoid latency
@@ -31,6 +33,8 @@ xdrv_98_10_teleinfo_rte.ino - Handle access to RTE server for Tempo, Pointe and 
     02/01/2026 v5.1 - Handle new OpenDPE JSON format
     08/01/2026 v5.2 - Add RTE Tempo Light management
     31/01/2026 v5.3 - Correct bug in midnight shift
+    23/10/2026 v5.4 - Change Day3 ... Day7 to Day2 ... Day6 in JSON publication
+    08/11/2026 v5.5 - Add https redirection management
                       
   This module connects to french RTE server to retrieve Ecowatt, Tempo and Pointe electricity production forecast.
 
@@ -704,12 +708,12 @@ bool TeleinfoRteStreamToken ()
       // log
       AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Token - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
     }
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Token - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Token - Erreur début connexion"));
 
     // delete connexion
     delete phttp;
   }
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Token - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Token - Erreur création connexion"));
 
   // if data received
   if (is_ok)
@@ -866,7 +870,8 @@ bool TeleinfoRteEcowattStream ()
       strcpy_P (str_text, PSTR ("Bearer "));
       strlcat (str_text, rte_update.str_token, sizeof (str_text) - 1);
 
-      // set timeout and headers
+      // set redirection management, timeout and headers
+      phttp->setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
       phttp->setTimeout (RTE_HTTPS_TIMEOUT);
       phttp->addHeader (F ("Authorization"), str_text, false, true);
       phttp->addHeader (F ("Accept"), F ("application/json"), false, true);
@@ -887,13 +892,13 @@ bool TeleinfoRteEcowattStream ()
       // log
       AddLog (LOG_LEVEL_INFO, PSTR ("SOL: Ecowatt - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
     }
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Ecowatt - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Ecowatt - Erreur début connexion"));
 
     // delete connexion
     delete phttp;
   }
   
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Ecowatt - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Ecowatt - Erreur création connexion"));
 
   // process received data
   if (is_ok)
@@ -1179,7 +1184,8 @@ bool TeleinfoRteTempoStream ()
       strcpy_P (str_text, PSTR ("Bearer "));
       strlcat (str_text, rte_update.str_token, sizeof (str_text) - 1);
 
-      // set timeout and headers
+      // set redirection management, timeout and headers
+      phttp->setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
       phttp->setTimeout (RTE_HTTPS_TIMEOUT);
       phttp->addHeader (F ("Authorization"), str_text, false, true);
       phttp->addHeader (F ("Accept"), F ("application/json"), false, true);
@@ -1201,12 +1207,12 @@ bool TeleinfoRteTempoStream ()
       AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Tempo - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
     }
 
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Tempo - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Tempo - Erreur début connexion"));
 
     // delete connexion
     delete phttp;
   }
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Tempo - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Tempo - Erreur création connexion"));
 
   // process received data
   if (is_ok)
@@ -1273,7 +1279,7 @@ void TeleinfoRteTempoAppendSensor ()
   for (index = RTE_DAY_PLUS2; index < RTE_DAY_PLUS7; index ++)
   {
     GetTextIndexed (str_value, sizeof (str_value), rte_tempo_status.arr_day[index].level, kRteTempoColorJSON);
-    ResponseAppend_P (PSTR (",\"day%u\":\"%s\""), index, str_value);
+    ResponseAppend_P (PSTR (",\"day%u\":\"%s\""), index - 1, str_value);
   }
 
   ResponseJsonEnd ();
@@ -1378,7 +1384,8 @@ bool TeleinfoRteTempoLightStream ()
     is_ok = phttp->begin (str_text);
     if (is_ok)
     {
-      // set timeout and headers
+      // set redirection management, timeout and headers
+      phttp->setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
       phttp->setTimeout (RTE_HTTPS_TIMEOUT);
       phttp->addHeader (F ("Accept"), F ("application/json"), false, true);
 
@@ -1396,15 +1403,15 @@ bool TeleinfoRteTempoLightStream ()
       phttp->end ();
       
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
+      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - [%d] %u carac en %d ms"), http_code, str_result.length (), time_response);
     }
 
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - Erreur début connexion"));
 
     // delete connexion
     delete phttp;
   }
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: TempoLight - Erreur création connexion"));
 
   // process received data
   if (is_ok)
@@ -1494,7 +1501,8 @@ bool TeleinfoRteOpenDpeStream ()
     is_ok = phttp->begin (str_text);
     if (is_ok)
     {
-      // set timeout and headers
+      // set redirection management, timeout and headers
+      phttp->setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
       phttp->setTimeout (RTE_HTTPS_TIMEOUT);
       phttp->addHeader (F ("Accept"), F ("application/json"), false, true);
 
@@ -1512,15 +1520,15 @@ bool TeleinfoRteOpenDpeStream ()
       phttp->end ();
       
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
+      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - [%d] %u carac en %d ms"), http_code, str_result.length (), time_response);
     }
 
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - Erreur début connexion"));
 
     // delete connexion
     delete phttp;
   }
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: OpenDPE - Erreur création connexion"));
 
   // process received data
   if (is_ok)
@@ -1677,7 +1685,8 @@ bool TeleinfoRtePointeStream ()
       strcpy_P (str_text, PSTR ("Bearer "));
       strlcat (str_text, rte_update.str_token, sizeof (str_text) - 1);
 
-      // set timeout and headers
+      // set redirection management, timeout and headers
+      phttp->setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
       phttp->setTimeout (RTE_HTTPS_TIMEOUT);
       phttp->addHeader (F ("Authorization"), str_text, false, true);
       phttp->addHeader (F ("Accept"), F ("application/json"), false, true);
@@ -1696,13 +1705,13 @@ bool TeleinfoRtePointeStream ()
       phttp->end ();
       
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - [%d] %u char in %d ms"), http_code, str_result.length (), time_response);
+      AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - [%d] %u carac en %d ms"), http_code, str_result.length (), time_response);
     }
 
-    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - Connexion begin failed"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - Erreur début connexion"));
   }
 
-  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - Connexion creation failed"));
+  else AddLog (LOG_LEVEL_INFO, PSTR ("RTE: Pointe - Erreur création connexion"));
 
   // process received data
   if (is_ok)
@@ -1850,7 +1859,6 @@ void TeleinfoRteInit ()
 void TeleinfoRteEverySecond ()
 {
   bool     result;
-//  uint8_t  period, level;
   uint8_t  level;
   uint32_t time_now, time_next;
   char     str_text[32];

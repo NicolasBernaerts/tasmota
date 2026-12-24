@@ -12,6 +12,7 @@
     07/09/2025 v2.2 - Limit publications to 1 per sec.
     17/03/2026 v2.3 - Publish production excess for CACSI contract
     28/09/2026 v2.4 - Check network connectivity before publication
+    23/10/2026 v2.5 - Separate Tempo and Pointe data publication
                         
   Configuration values are stored in :
     - Settings->rf_code[16][3]  : Flag en enable/disable integration
@@ -110,7 +111,7 @@ void TeleinfoThingsboardInit ()
   TeleinfoThingsboardLoadConfig ();
 
   // log help command
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run thingsboard <0/1> to set ThingsBoard publication"));
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: thingsboard <0/1> pour activer l'intégration ThingsBoard [%u]"), teleinfo_thingsboard.enabled);
 }
 
 // trigger publication
@@ -183,7 +184,7 @@ void TeleinfoThingsboardPublishData ()
     // loop to publish conso counters
     for (index = 0; index < teleinfo_contract_db.period_qty; index ++)
     {
-      TeleinfoContractGetPeriodProfile (str_text, sizeof (str_text), index);
+      TeleinfoContractPeriodGetProfile (str_text, sizeof (str_text), index);
       lltoa (teleinfo_conso_wh.index[index], str_value, 10);
       ResponseAppend_P (PSTR (",\"%s\":%s"), str_text, str_value);
     }
@@ -232,16 +233,16 @@ void TeleinfoThingsboardPublishData ()
   ResponseAppend_P (PSTR (",\"NAME\":\"%s\""), str_value);
 
   // period profile
-  TeleinfoContractGetPeriodProfile (str_value, sizeof (str_value));
+  TeleinfoContractPeriodGetProfile (str_value, sizeof (str_value));
   ResponseAppend_P (PSTR (",\"PERIOD\":\"%s\""), str_value);
 
   // period color
-  index = TeleinfoContractGetPeriodLevel ();
+  index = TeleinfoContractPeriodGetLevel ();
   GetTextIndexed (str_value, sizeof (str_value), index, kTeleinfoLevelLabel);
   ResponseAppend_P (PSTR (",\"COLOR\":\"%s\""), str_value);
 
   // period hour type
-  index = TeleinfoContractGetPeriodHP ();
+  index = TeleinfoContractPeriodGetHP ();
   GetTextIndexed (str_value, sizeof (str_value), index, kTeleinfoHourLabel);
   ResponseAppend_P (PSTR (",\"HOUR\":\"%s\""), str_value);
 

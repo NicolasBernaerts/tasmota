@@ -19,6 +19,8 @@
     21/11/2025 v2.3 - Add volt and load ALERT
     29/11/2025 v2.4 - Handle suppression of retain data according to publication selection
     28/02/2026 v2.5 - Handle suppression of prod data according to production status
+    14/11/2026 v2.6 - Add device disponibility LWT (thanks to TooMuhtsh)
+                      Add hc flag
 
   Configuration values are stored in :
     - Settings->rf_code[16][0]  : Flag en enable/disable integration
@@ -45,12 +47,15 @@
 
 #define TELEINFO_HASS_NB_MESSAGE    5
 
+// data definition                                                name                     hass id             mqtt key             icon                      device_class      state_class    unit
+
 static const char HOMEASSISTANT_PUB_CONTRACT_NAME[]    PROGMEM = "Contrat"               "|CONTRACT_NAME"   "|.CONTRACT.name"     "|calendar"               "|"               "|"            "|";
 static const char HOMEASSISTANT_PUB_CONTRACT_SERIAL[]  PROGMEM = "N° série compteur"     "|CONTRACT_SERIAL" "|.CONTRACT.serial"   "|calendar"               "|"               "|"            "|";
 
 static const char HOMEASSISTANT_PUB_CALENDAR_PERIOD[]  PROGMEM = "Contrat Période"       "|CONTRACT_PERIOD" "|.CONTRACT.period"   "|calendar"               "|"               "|"            "|";
 static const char HOMEASSISTANT_PUB_CALENDAR_COLOR[]   PROGMEM = "Contrat Couleur"       "|CONTRACT_COLOR"  "|.CONTRACT.color"    "|calendar"               "|"               "|"            "|";
 static const char HOMEASSISTANT_PUB_CALENDAR_HOUR[]    PROGMEM = "Contrat Heure"         "|CONTRACT_HOUR"   "|.CONTRACT.hour"     "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_CALENDAR_HC[]      PROGMEM = "Contrat Heure Creuse"  "|CONTRACT_HC"     "|.CONTRACT.hc"       "|calendar"               "|"               "|"            "|";
 static const char HOMEASSISTANT_PUB_CALENDAR_TODAY[]   PROGMEM = "Couleur Aujourdhui"    "|CONTRACT_TDAY"   "|.CONTRACT.tday"     "|calendar"               "|"               "|"            "|";
 static const char HOMEASSISTANT_PUB_CALENDAR_TOMRW[]   PROGMEM = "Couleur Demain"        "|CONTRACT_TMRW"   "|.CONTRACT.tmrw"     "|calendar"               "|"               "|"            "|";
 
@@ -103,16 +108,16 @@ static const char HOMEASSISTANT_PUB_FORECAST_TOMRW[]   PROGMEM = "Prévision Dem
 #endif  // USE_TELEINFO_SOLAR
 
 #ifdef USE_TELEINFO_RTE
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_TODAY[]  PROGMEM = "Tempo Aujourdhui"      "|TEMPO_TDAY"     "|.TEMPO.tday"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_TOMRW[]  PROGMEM = "Tempo Demain"          "|TEMPO_TMRW"     "|.TEMPO.tmrw"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY2[]   PROGMEM = "Tempo dans 2 jours"    "|TEMPO_DAY2"     "|.TEMPO.day2"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY3[]   PROGMEM = "Tempo dans 3 jours"    "|TEMPO_DAY3"     "|.TEMPO.day3"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY4[]   PROGMEM = "Tempo dans 4 jours"    "|TEMPO_DAY4"     "|.TEMPO.day4"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY5[]   PROGMEM = "Tempo dans 5 jours"    "|TEMPO_DAY5"     "|.TEMPO.day5"        "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY6[]   PROGMEM = "Tempo dans 6 jours"    "|TEMPO_DAY6"     "|.TEMPO.day6"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_TODAY[]  PROGMEM = "Tempo aujourdhui"      "|TEMPO_TDAY"      "|.TEMPO.tday"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_TOMRW[]  PROGMEM = "Tempo demain"          "|TEMPO_TMRW"      "|.TEMPO.tmrw"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY2[]   PROGMEM = "Tempo après-demain"    "|TEMPO_DAY2"      "|.TEMPO.day2"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY3[]   PROGMEM = "Tempo dans 3 jours"    "|TEMPO_DAY3"      "|.TEMPO.day3"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY4[]   PROGMEM = "Tempo dans 4 jours"    "|TEMPO_DAY4"      "|.TEMPO.day4"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY5[]   PROGMEM = "Tempo dans 5 jours"    "|TEMPO_DAY5"      "|.TEMPO.day5"        "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_TEMPO_DAY6[]   PROGMEM = "Tempo dans 6 jours"    "|TEMPO_DAY6"      "|.TEMPO.day6"        "|calendar"               "|"               "|"            "|";
 
-static const char HOMEASSISTANT_PUB_RTE_POINTE_TODAY[] PROGMEM = "Pointe Aujourdhui"     "|POINTE_TDAY"    "|.POINTE.tday"       "|calendar"               "|"               "|"            "|";
-static const char HOMEASSISTANT_PUB_RTE_POINTE_TOMRW[] PROGMEM = "Pointe Demain"         "|POINTE_TMRW"    "|.POINTE.tmrw"       "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_POINTE_TODAY[] PROGMEM = "Pointe aujourdhui"     "|POINTE_TDAY"     "|.POINTE.tday"       "|calendar"               "|"               "|"            "|";
+static const char HOMEASSISTANT_PUB_RTE_POINTE_TOMRW[] PROGMEM = "Pointe demain"         "|POINTE_TMRW"     "|.POINTE.tmrw"       "|calendar"               "|"               "|"            "|";
 #endif  // USE_TELEINFO_RTE
 
 static const char kTicHomeAssistantVersion[]        PROGMEM = EXTENSION_VERSION;
@@ -170,8 +175,7 @@ void CmndTeleinfoHomeAssistantEnable ()
 void CmndTeleinfoHomeAssistantPublish ()
 {
   // reset publication flags
-  teleinfo_hass_sleep.stage     = TIC_PUB_CONNECT; 
-  teleinfo_hass_sleep.sub_stage = 0; 
+  TeleinfoHomeAssistantDeclare ();
 
   // answer
   ResponseCmndDone ();
@@ -182,14 +186,21 @@ void CmndTeleinfoHomeAssistantPublish ()
 \***************************************/
 
 // set integration
+void TeleinfoHomeAssistantDeclare () 
+{
+  // reset publication flags
+  teleinfo_hass_sleep.stage     = TIC_PUB_CONNECT; 
+  teleinfo_hass_sleep.sub_stage = 0; 
+}
+
+// set integration
 void TeleinfoHomeAssistantSet (const bool enabled) 
 {
   // update status
   teleinfo_hass.enabled = enabled;
 
   // reset publication flags
-  teleinfo_hass_sleep.stage     = TIC_PUB_CONNECT; 
-  teleinfo_hass_sleep.sub_stage = 0; 
+  TeleinfoHomeAssistantDeclare ();
 
   // save configuration
   TeleinfoHomeAssistantSaveConfig ();
@@ -234,8 +245,8 @@ void TeleinfoHomeAssistantInit ()
   TeleinfoHomeAssistantLoadConfig ();
 
   // log help command
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run hass <0/1> to disable/enable Home Assistant auto-discovery"));
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run hass_publish to force auto_discovery publication"));
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: hass <0/1> pour activer l'intégration Home Assistant [%u]"), teleinfo_hass.enabled);
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: hass_publish pour forcer la publication de l'auto-découverte"));
 }
 
 // trigger publication
@@ -292,12 +303,14 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
     case TIC_PUB_CALENDAR_TODAY:  pstr_param = HOMEASSISTANT_PUB_CALENDAR_TODAY;  break;
     case TIC_PUB_CALENDAR_TOMRW:  pstr_param = HOMEASSISTANT_PUB_CALENDAR_TOMRW;  break;
 
+    case TIC_PUB_CALENDAR_HC:     pstr_param = HOMEASSISTANT_PUB_CALENDAR_HC;     break;
+
     // production
     case TIC_PUB_PROD_P:          pstr_param = HOMEASSISTANT_PUB_PROD_P;     publish = (teleinfo_prod.enabled || teleinfo_prod.cacsi); break;
-    case TIC_PUB_PROD_W:          pstr_param = HOMEASSISTANT_PUB_PROD_W;     publish = teleinfo_prod.enabled; break;
-    case TIC_PUB_PROD_C:          pstr_param = HOMEASSISTANT_PUB_PROD_C;     publish = teleinfo_prod.enabled; break;
-    case TIC_PUB_PROD_YTDAY:      pstr_param = HOMEASSISTANT_PUB_PROD_YTDAY; publish = teleinfo_prod.enabled; break;
-    case TIC_PUB_PROD_TODAY:      pstr_param = HOMEASSISTANT_PUB_PROD_TODAY; publish = teleinfo_prod.enabled; break;
+    case TIC_PUB_PROD_W:          pstr_param = HOMEASSISTANT_PUB_PROD_W;     publish = teleinfo_prod.enabled;                          break;
+    case TIC_PUB_PROD_C:          pstr_param = HOMEASSISTANT_PUB_PROD_C;     publish = teleinfo_prod.enabled;                          break;
+    case TIC_PUB_PROD_YTDAY:      pstr_param = HOMEASSISTANT_PUB_PROD_YTDAY; publish = teleinfo_prod.enabled;                          break;
+    case TIC_PUB_PROD_TODAY:      pstr_param = HOMEASSISTANT_PUB_PROD_TODAY; publish = teleinfo_prod.enabled;                          break;
 
     // conso
     case TIC_PUB_CONSO_U:         pstr_param = HOMEASSISTANT_PUB_CONSO_U;     break;
@@ -342,10 +355,10 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
     // loop thru conso period counters
     case TIC_PUB_TOTAL_INDEX:
       pstr_param = HOMEASSISTANT_PUB_TOTAL_PERIOD;
-      TeleinfoContractGetPeriodLabel (str_text2, sizeof (str_text2), index);
+      TeleinfoContractPeriodGetLabel (str_text2, sizeof (str_text2), index);
       sprintf_P (str_name, GetTextIndexed (str_text1, sizeof (str_text1), 0, pstr_param), str_text2);
       sprintf_P (str_id,   GetTextIndexed (str_text1, sizeof (str_text1), 1, pstr_param), index);
-      TeleinfoContractGetPeriodCode (str_text2, sizeof (str_text2), index);
+      TeleinfoContractPeriodGetKey (str_text2, sizeof (str_text2), index);
       sprintf_P (str_key,  GetTextIndexed (str_text1, sizeof (str_text1), 2, pstr_param), str_text2);
       break;
 
@@ -365,16 +378,18 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
 #endif  // USE_TELEINFO_SOLAR
 
 #ifdef USE_TELEINFO_RTE
-    // RTE
-    case TIC_PUB_RTE_TEMPO_TODAY:  pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_TODAY;  publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_TOMRW:  pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_TOMRW;  publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_DAY2:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY2;   publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_DAY3:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY3;   publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_DAY4:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY4;   publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_DAY5:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY5;   publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_TEMPO_DAY6:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY6;   publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_POINTE_TODAY: pstr_param = HOMEASSISTANT_PUB_RTE_POINTE_TODAY; publish = TeleinfoRteTempoIsEnabled (); break;
-    case TIC_PUB_RTE_POINTE_TOMRW: pstr_param = HOMEASSISTANT_PUB_RTE_POINTE_TOMRW; publish = TeleinfoRteTempoIsEnabled (); break;
+    // Tempo
+    case TIC_PUB_RTE_TEMPO_TODAY:  pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_TODAY;  publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_TOMRW:  pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_TOMRW;  publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_DAY2:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY2;   publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_DAY3:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY3;   publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_DAY4:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY4;   publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_DAY5:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY5;   publish = TeleinfoRteTempoIsEnabled ();  break;
+    case TIC_PUB_RTE_TEMPO_DAY6:   pstr_param = HOMEASSISTANT_PUB_RTE_TEMPO_DAY6;   publish = TeleinfoRteTempoIsEnabled ();  break;
+
+    // Pointe
+    case TIC_PUB_RTE_POINTE_TODAY: pstr_param = HOMEASSISTANT_PUB_RTE_POINTE_TODAY; publish = TeleinfoRtePointeIsEnabled (); break;
+    case TIC_PUB_RTE_POINTE_TOMRW: pstr_param = HOMEASSISTANT_PUB_RTE_POINTE_TOMRW; publish = TeleinfoRtePointeIsEnabled (); break;
 #endif  // USE_TELEINFO_RTE
   }
 
@@ -386,20 +401,27 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
 
     // get auto-discovery retained message data
     if (strlen (str_name) == 0) GetTextIndexed (str_name, sizeof (str_name), 0, pstr_param);
-    if (strlen (str_id) == 0)   GetTextIndexed (str_id,   sizeof (str_id),   1, pstr_param);
-    if (strlen (str_key) == 0)  GetTextIndexed (str_key,  sizeof (str_key),  2, pstr_param);
-    GetTextIndexed (str_icon, sizeof (str_icon), 3, pstr_param);
-    GetTopic_P (str_text2, TELE, TasmotaGlobal.mqtt_topic, D_RSLT_SENSOR);
+    if (strlen (str_id)   == 0) GetTextIndexed (str_id,   sizeof (str_id),   1, pstr_param);
+    if (strlen (str_key)  == 0) GetTextIndexed (str_key,  sizeof (str_key),  2, pstr_param);
 
     // if data should be published
     if (publish)
     {
+      // get icon and topic
+      GetTextIndexed (str_icon, sizeof (str_icon), 3, pstr_param);
+      GetTopic_P (str_text2, TELE, TasmotaGlobal.mqtt_topic, D_RSLT_SENSOR);
+
       // set response
       Response_P (PSTR ("{\"name\":\"%s\",\"state_topic\":\"%s\",\"unique_id\":\"%s_%s\",\"value_template\":\"{{value_json%s}}\",\"icon\":\"mdi:%s\""), str_name, str_text2, NetworkUniqueId().c_str(), str_id, str_key, str_icon);
 
-      // if first call, append device description
-      if (teleinfo_hass_sleep.stage != TIC_PUB_CONTRACT_NAME) ResponseAppend_P (PSTR (",\"device\":{\"identifiers\":[\"%s\"]}"), NetworkUniqueId().c_str());
-      else
+      // device disponibility (LWT)
+      ResponseAppend_P (PSTR (",\"avty_t\":\"%s\",\"pl_avail\":\"Online\",\"pl_not_avail\":\"Offline\""), GetTopic_P (str_text2, TELE, TasmotaGlobal.mqtt_topic, S_LWT));
+
+      // device identifier
+      ResponseAppend_P (PSTR (",\"device\":{\"identifiers\":[\"%s\"]"), NetworkUniqueId ().c_str ());
+
+      // if first published data, append device description
+      if (teleinfo_hass_sleep.stage == TIC_PUB_CONTRACT_NAME) 
       {
         // get IP address
 #if defined(ESP32) && defined(USE_ETHERNET)
@@ -408,9 +430,11 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
 #endif  
         ip_address = (uint32_t)WiFi.localIP ();
 
-        // publish device description
-        ResponseAppend_P (PSTR (",\"device\":{\"identifiers\":[\"%s\"],\"name\":\"%s\",\"manufacturer\":\"Tasmota Teleinfo\",\"sw_version\":\"%s / %s\",\"configuration_url\":\"http://%_I\"}"), NetworkUniqueId ().c_str (), SettingsText (SET_DEVICENAME), kTicHomeAssistantVersion, TasmotaGlobal.version, ip_address);
+        // device description
+        ResponseAppend_P (PSTR (",\"name\":\"%s\",\"manufacturer\":\"Tasmota Teleinfo\",\"sw_version\":\"%s / %s\",\"configuration_url\":\"http://%_I\""), SettingsText (SET_DEVICENAME), kTicHomeAssistantVersion, TasmotaGlobal.version, ip_address);
       }
+
+      ResponseAppend_P (PSTR ("}"));
 
       // if defined, append specific values
       GetTextIndexed (str_text1, sizeof (str_text1), 4, pstr_param);
@@ -426,7 +450,8 @@ void TeleinfoHomeAssistantPublish (const uint8_t stage, const uint8_t index)
     else Response_P (PSTR (""));
 
     // generate sensor topic
-    strcpy_P (str_text2, PSTR ("homeassistant/sensor/"));
+    if (stage == TIC_PUB_CALENDAR_HC) strcpy_P (str_text2, PSTR ("homeassistant/binary_sensor/"));
+      else strcpy_P (str_text2, PSTR ("homeassistant/sensor/"));
     strlcat  (str_text2, NetworkUniqueId ().c_str (), sizeof (str_text2));
     strcat_P (str_text2, PSTR ("_"));
     strlcat  (str_text2, str_id, sizeof (str_text2));

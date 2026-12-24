@@ -508,8 +508,8 @@ void TeleinfoAwtrixUpdateInstant ()
     power = teleinfo_conso.pact;
 
     // calculate bar color
-    level = TeleinfoContractGetPeriodLevel ();
-    hchp  = TeleinfoContractGetPeriodHP ();
+    level = TeleinfoContractPeriodGetLevel ();
+    hchp  = TeleinfoContractPeriodGetHP ();
     strcpy (str_color, awtrix_config.str_conso[level][hchp]);
   }
 
@@ -613,10 +613,10 @@ void TeleinfoAwtrixUpdateCalendar ()
   current_time = LocalTime ();
 
   // current period logo
-  level_now  = TeleinfoContractGetPeriodLevel ();
+  level_now  = TeleinfoContractPeriodGetLevel ();
+  hchp_now   = TeleinfoContractPeriodGetHP ();
   level_tday = TeleinfoDriverCalendarGetLevel (TIC_DAY_TODAY, UINT8_MAX, false);
   level_tmrw = TeleinfoDriverCalendarGetLevel (TIC_DAY_TMROW, UINT8_MAX, false);
-  hchp_now   = TeleinfoContractGetPeriodHP ();
 
   // init display
   ResponseAppend_P (PSTR ("{\"draw\":["));
@@ -654,7 +654,6 @@ void TeleinfoAwtrixUpdateCalendarTempo ()
   uint8_t index, level;
   char    str_label[4];
   char    str_color[8];
-//  TIME_T   time_dst;
 
   // init display
   ResponseAppend_P (PSTR ("{\"draw\":["));
@@ -664,9 +663,7 @@ void TeleinfoAwtrixUpdateCalendarTempo ()
   ResponseAppend_P (PSTR ("{\"dl\":[1,0,8,0,\"%s\"]},{\"df\":[0,1,9,8,\"%s\"]}"), awtrix_config.str_conso[level][1], awtrix_config.str_conso[level][1]);
 
   // today's hc/hp
-//  BreakTime (LocalTime (), time_dst);
-//  sprintf_P (str_label, PSTR ("%02u"), time_dst.day_of_month);
-  GetTextIndexed (str_label, sizeof (str_label), TeleinfoContractGetPeriodHP (), kTeleinfoHourShort);
+  GetTextIndexed (str_label, sizeof (str_label), TeleinfoContractPeriodGetHP (), kTeleinfoHourShort);
   GetTextIndexed (str_color, sizeof (str_color), TeleinfoRteTempoGetDailyLevel (RTE_DAY_TODAY), kTeleinfoAwtrixTextColors);
   ResponseAppend_P (PSTR (",{\"dt\":[1,2,\"%s\",\"%s\"]}"), str_label, str_color);
 
@@ -695,9 +692,6 @@ void TeleinfoAwtrixUpdatePage ()
 {
   bool    publish;
   uint8_t index;
-
-  // check network
-  if (!MiscOptionIsWifiActive ()) return;
 
   // check if anything to publish
   publish = false;
@@ -750,7 +744,7 @@ void TeleinfoAwtrixEverySecond ()
   if (awtrix_config.time_upd > LocalTime ()) return;
   if (!HelperPublishAllowHttp ()) return;
 
-  // if needed display parameters, else 
+  // if needed display parameters
   if (!awtrix_status.init) awtrix_status.init = TeleinfoAwtrixUpdateParameters ();
 
   // else, display data

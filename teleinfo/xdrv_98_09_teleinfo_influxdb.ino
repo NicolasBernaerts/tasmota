@@ -128,7 +128,7 @@ void TeleinfoInfluxDbAppendData ()
   TasmotaGlobal.mqtt_data += str_line;
 
   // contract mode
-  snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("mode"), teleinfo_contract.mode);
+  snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("mode"), teleinfo_contract_db.mode);
   TasmotaGlobal.mqtt_data += str_line;
 
   // add contract data
@@ -143,11 +143,11 @@ void TeleinfoInfluxDbAppendData ()
     TasmotaGlobal.mqtt_data += str_line;
 
     // color
-    snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("color"), TeleinfoContractGetPeriodLevel ());
+    snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("color"), TeleinfoContractPeriodGetLevel ());
     TasmotaGlobal.mqtt_data += str_line;
 
     // hc/hp
-    snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("hp"), TeleinfoContractGetPeriodHP ());
+    snprintf_P (str_line, sizeof (str_line), PSTR("%s,device=%s,sensor=%s value=%u\n"), PSTR ("contract"), TasmotaGlobal.hostname, PSTR ("hp"), TeleinfoContractPeriodGetHP ());
     TasmotaGlobal.mqtt_data += str_line;
   }
 
@@ -301,16 +301,16 @@ void TeleinfoInfluxDbInit ()
       {
         // disable generic InfluxDB driver management
         Settings->sbflag1.influxdb_state = 0;
-        AddLog (LOG_LEVEL_INFO, PSTR ("IFX: InfluxDB enabled in Capa mode"));
+        AddLog (LOG_LEVEL_INFO, PSTR ("IFX: InfluxDB activé en mode Super-capa"));
       }
 
       // else running on USB mode
       else
       {
         Settings->sbflag1.influxdb_state = 1;
-        AddLog (LOG_LEVEL_INFO, PSTR ("IFX: InfluxDB enabled in USB mode"));
-        AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run ifxtic <0/1> to manage InfluxDB publication"));
-        AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run ifxver <1/2> to set InfluxDB version"));
+        AddLog (LOG_LEVEL_INFO, PSTR ("IFX: InfluxDB activé en mode USB"));
+        AddLog (LOG_LEVEL_INFO, PSTR ("HLP: ifxtic <0/1> pour activer la publication InfluxDB [%u]"), teleinfo_influxdb.enabled);
+        AddLog (LOG_LEVEL_INFO, PSTR ("HLP: ifxver <1/2> pour définir la version InfluxDB [%u]"), Settings->influxdb_version);
       }
     }
   }

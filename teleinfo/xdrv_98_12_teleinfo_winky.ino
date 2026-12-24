@@ -23,6 +23,7 @@
                       Reboot if too many reception errors
     27/08/2026 v4.2 - Add mw in InfluxDB message
     28/09/2026 v3.1 - Check network connectivity before suspend
+    10/11/2026 v3.2 - Wait for contract code before suspend
                       
   Configuration values are stored in :
     - Settings->knx_GA_param[0]   : main page display
@@ -422,7 +423,10 @@ uint8_t TeleinfoWinkyReadyToPublish ()
   bool    ready;
   uint8_t result = WINKY_PUBLISH_NONE;
 
-  // check minimum massages and cosphi
+  // 
+  ready &= (teleinfo_contract_db.str_code[0] != 0);
+
+  // check minimum messages
   ready  = (teleinfo_meter.nb_message >= TIC_MESSAGE_MIN);
   ready &= ((teleinfo_conso.cosphi.quantity >= winky_config.cosphi) || (teleinfo_prod.cosphi.quantity >= winky_config.cosphi));
   

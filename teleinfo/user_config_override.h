@@ -217,6 +217,20 @@
                         Add cosphi command to set number of samples to average cosphi
                         Rewrite of Winky deepsleep process
     19/10/2026 - v16.0  Based on Tasmota 16.0
+    22/10/2026 - v16.1  Disable CACSI in historic triphase mode
+    02/11/2026 - v16.2  Extend 0x09 separator detection to 3 first messages
+                        Correct ENERGY removal when no data received and Standard mode log
+                        Trigger HA contract declaration in case of new period detection
+                        Add contract HSC ETE HIVER
+                        Misc RTE evolutions
+                        Complete rewrite of contract management to use JSON, LittleFS and Github repository as database
+                        Add production data on Domoticz conso smart meter
+                        Add Home Assistant device disponibility LWT
+                        Switch power delta detection from active to apparent power
+                        Add hc switch to SENSOR, including HA and Homie integration
+                        Handle total conso delta in case of contract change
+                        Add key to contract JSON to force period MQTT keys
+                        Add command energyconfig delta=xxx
 
   This program is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License aStart STGE managements published by
@@ -260,7 +274,7 @@
 // extension description
 #define EXTENSION_NAME    "Teleinfo"              // name
 #define EXTENSION_AUTHOR  "Nicolas Bernaerts"     // author
-#define EXTENSION_VERSION "16.0"                  // version
+#define EXTENSION_VERSION "16.2"                  // version
 
 // complementary modules
 #define USE_MISC_HELPER                           // Add IP and common options configuration page

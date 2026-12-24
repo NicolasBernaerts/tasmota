@@ -1,7 +1,7 @@
 /*
   xdrv_98_20_teleinfo.ino - France Teleinfo energy sensor support for Tasmota devices
 
-  Copyright (C) 2019-2025 Nicolas Bernaerts
+  Copyright (C) 2019-2026 Nicolas Bernaerts
 
   Version history :
     24/01/2024 v1.0 - Creation (split from xnrg_15_teleinfo.ino)
@@ -60,6 +60,8 @@
     17/04/2026 v15.2  - Remove baudrate auto-detect
                         Switch ti historique mode by default
                         Add SOLAR and FORECAST to Live data
+    23/10/2026 v16.1  - Always publish production cosphi (for HA)
+    02/11/2026 v16.2  - Correct ENERGY removal when no data received
 
   Configuration :
       Settings->rf_code[15][8] : connexion speed
@@ -189,7 +191,7 @@ void TeleinfoDriverLedSwitch (const uint8_t status, const bool target)
     {
       case TIC_LED_STEP_WIFI:   level = TIC_LEVEL_NONE; break;
       case TIC_LED_STEP_NODATA: level = TIC_LEVEL_NONE; break;
-      default: if (teleinfo_prod.papp > 0) level = TIC_LEVEL_PROD; else level = TeleinfoContractGetPeriodLevel (); break;
+      default: if (teleinfo_prod.papp > 0) level = TIC_LEVEL_PROD; else level = TeleinfoContractPeriodGetLevel (); break;
     }
 
     // set target color according to level
@@ -201,7 +203,7 @@ void TeleinfoDriverLedSwitch (const uint8_t status, const bool target)
     if ((current_red != target_red) || (current_green != target_green) || (current_blue != target_blue))
     {
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Change LED from [%u,%u,%u] to [%u,%u,%u]"), current_red, current_green, current_blue, target_red, target_green, target_blue);
+      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: LED changée de [%u,%u,%u] à [%u,%u,%u]"), current_red, current_green, current_blue, target_red, target_green, target_blue);
 
       // change color
       current_red   = target_red;
@@ -279,6 +281,7 @@ void TeleinfoDriverLoadSettings ()
   teleinfo_config.live          = (Settings->teleinfo.live     != 0);
   teleinfo_config.cal_hexa      = (Settings->teleinfo.cal_hexa != 0);
   teleinfo_config.led           = (Settings->teleinfo.led      != 0);
+  teleinfo_config.distri        = (Settings->teleinfo.distri   != 0);
   teleinfo_config.percent       = Settings->teleinfo.percent;
   teleinfo_config.skip          = Settings->teleinfo.skip;
   teleinfo_config.policy        = min ((uint)Settings->teleinfo.policy, (uint)(TIC_POLICY_MAX - 1));
@@ -315,6 +318,7 @@ void TeleinfoDriverSaveSettings ()
   Settings->teleinfo.relay         = (uint8_t)teleinfo_config.relay;
   Settings->teleinfo.cal_hexa      = (uint8_t)teleinfo_config.cal_hexa;
   Settings->teleinfo.led           = (uint8_t)teleinfo_config.led;
+  Settings->teleinfo.distri        = (uint8_t)teleinfo_config.distri;
   Settings->teleinfo.percent       = teleinfo_config.percent;
   Settings->teleinfo.policy        = teleinfo_config.policy;
   Settings->teleinfo.skip          = teleinfo_config.skip;
@@ -350,9 +354,8 @@ void TeleinfoDriverLoadData ()
     file.read ((uint8_t*)&version, sizeof (version));
     if (version == TIC_DATA_VERSION)
     {
-      file.read ((uint8_t*)&teleinfo_contract_db, sizeof (teleinfo_contract_db));
-      file.read ((uint8_t*)&teleinfo_conso_wh,    sizeof (teleinfo_conso_wh));
-      file.read ((uint8_t*)&teleinfo_prod_wh,     sizeof (teleinfo_prod_wh));
+      file.read ((uint8_t*)&teleinfo_conso_wh, sizeof (teleinfo_conso_wh));
+      file.read ((uint8_t*)&teleinfo_prod_wh,  sizeof (teleinfo_prod_wh));
     }
     file.close ();
   }
@@ -375,74 +378,30 @@ void TeleinfoDriverSaveData ()
   if (file > 0)
   {
     file.write ((uint8_t*)&version, sizeof (version));
-    file.write ((uint8_t*)&teleinfo_contract_db, sizeof (teleinfo_contract_db));
-    file.write ((uint8_t*)&teleinfo_conso_wh,    sizeof (teleinfo_conso_wh));
-    file.write ((uint8_t*)&teleinfo_prod_wh,     sizeof (teleinfo_prod_wh));
+    file.write ((uint8_t*)&teleinfo_conso_wh, sizeof (teleinfo_conso_wh));
+    file.write ((uint8_t*)&teleinfo_prod_wh,  sizeof (teleinfo_prod_wh));
     file.close ();
   }
 #endif    // USE_UFILESYS
 }
 
+/*
+void TeleinfoDriverResetData ()
+{
+#ifdef USE_UFILESYS
+  char str_filename[24];
+  File file;
+
+  // open file in write mode
+  strcpy_P (str_filename, PSTR_DRIVER_DATA_FILE);
+  ffsp->remove (str_filename);
+#endif    // USE_UFILESYS
+}
+*/
+
 /*************************************************\
  *                  Functions
 \*************************************************/
-
-/*
-uint32_t TeleinfoDriverWebGetDelay (const uint8_t type)
-{
-  // check parameter
-  if (type >= TIC_WEB_MAX) return 0;
-
-  return arrTeleinfoWebDelay[type];
-}
-*/
-
-/*
-bool TeleinfoDriverWebAllow (const uint8_t type)
-{
-  uint8_t index;
-
-  // check time and parameter
-  if (type >= TIC_WEB_MAX) return false;
-
-  // if needed, init timestamp
-  for (index = 0; index < TIC_WEB_MAX; index ++) if (teleinfo_meter.arr_web_ts[index] == 0) teleinfo_meter.arr_web_ts[index] = millis () + arrTeleinfoWebDelay[index];
-
-  // check if timeout has been reached
-  return (TimeDifference (teleinfo_meter.arr_web_ts[type], millis()) >= 0);
-}
-
-void TeleinfoDriverWebDeclare (const uint8_t type)
-{
-  // check time and parameter
-  if (type >= TIC_WEB_MAX) return;
-
-  // set timestamp
-  switch (type)
-  {
-    // new MQTT publication declared
-    case TIC_WEB_MQTT:
-      teleinfo_meter.arr_web_ts[TIC_WEB_MQTT] = millis () + arrTeleinfoWebDelay[TIC_WEB_MQTT];
-      if (TimeDifference (teleinfo_meter.arr_web_ts[TIC_WEB_MQTT], teleinfo_meter.arr_web_ts[TIC_WEB_HTTP])  < 0) teleinfo_meter.arr_web_ts[TIC_WEB_HTTP]  = teleinfo_meter.arr_web_ts[TIC_WEB_MQTT];
-      if (TimeDifference (teleinfo_meter.arr_web_ts[TIC_WEB_MQTT], teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS]) < 0) teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS] = teleinfo_meter.arr_web_ts[TIC_WEB_MQTT];
-      break;
-
-    // new HTTP access declared
-    case TIC_WEB_HTTP:
-      teleinfo_meter.arr_web_ts[TIC_WEB_MQTT] = millis () + arrTeleinfoWebDelay[TIC_WEB_MQTT];
-      teleinfo_meter.arr_web_ts[TIC_WEB_HTTP] = millis () + arrTeleinfoWebDelay[TIC_WEB_HTTP];
-      if (TimeDifference (teleinfo_meter.arr_web_ts[TIC_WEB_HTTP], teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS]) < 0) teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS] = teleinfo_meter.arr_web_ts[TIC_WEB_HTTP];
-      break;
-
-    // new HTTPs access declared
-    case TIC_WEB_HTTPS:
-      teleinfo_meter.arr_web_ts[TIC_WEB_MQTT]  = millis () + arrTeleinfoWebDelay[TIC_WEB_MQTT];
-      teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS] = millis () + arrTeleinfoWebDelay[TIC_WEB_HTTPS];
-      if (TimeDifference (teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS], teleinfo_meter.arr_web_ts[TIC_WEB_HTTP]) < 0) teleinfo_meter.arr_web_ts[TIC_WEB_HTTP] = teleinfo_meter.arr_web_ts[TIC_WEB_HTTPS];
-      break;
-  }
-}
-*/
 
 void TeleinfoDriverRemoveSpace (char* pstr_source)
 {
@@ -520,7 +479,7 @@ uint8_t TeleinfoDriverCalendarGetHP (const uint8_t day, const uint8_t slot)
   if (slot >= TIC_DAY_SLOT_MAX) return hchp;
   
   // if day is valid, get level according to current period
-  if (teleinfo_calendar[day].level > TIC_LEVEL_NONE) hchp = TeleinfoContractGetPeriodHP (teleinfo_calendar[day].arr_slot[slot]);
+  if (teleinfo_calendar[day].level > TIC_LEVEL_NONE) hchp = TeleinfoContractPeriodGetHP (teleinfo_calendar[day].arr_slot[slot]);
 
   return hchp;
 }
@@ -528,6 +487,7 @@ uint8_t TeleinfoDriverCalendarGetHP (const uint8_t day, const uint8_t slot)
 // get hour slot level
 uint8_t TeleinfoDriverCalendarGetLevel (const uint8_t day, uint8_t slot, const bool use_rte)
 {
+  bool    update;
   uint8_t level;
 
   // init level to unknown
@@ -540,11 +500,29 @@ uint8_t TeleinfoDriverCalendarGetLevel (const uint8_t day, uint8_t slot, const b
   if (slot == UINT8_MAX) slot = 12 * 2;
 
   // if level is not set, get level at 12h
-  level = TeleinfoContractGetPeriodLevel (teleinfo_calendar[day].arr_slot[slot]);
+  level = TeleinfoContractPeriodGetLevel (teleinfo_calendar[day].arr_slot[slot]);
 
 #ifdef USE_TELEINFO_RTE
-  if (use_rte && TeleinfoRteTempoIsEnabled ()  && ((teleinfo_contract_db.type == TIC_C_HIS_TEMPO) || (teleinfo_contract_db.type == TIC_C_STD_TEMPO))) level = TeleinfoRteTempoGetGlobalLevel  (day + 1, slot / 2);
-  if (use_rte && TeleinfoRtePointeIsEnabled () && ((teleinfo_contract_db.type == TIC_C_HIS_EJP)   || (teleinfo_contract_db.type == TIC_C_STD_EJP)))   level = TeleinfoRtePointeGetGlobalLevel (day + 1, slot / 2);
+  if (use_rte)
+  {
+    // check calendar for Tempo contracts
+    if (TeleinfoRteTempoIsEnabled ())
+    {
+      update = false;
+      if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_TEMPO")) == 0) update = true;
+      else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("TEMPO")) == 0) update = true;
+      if (update) level = TeleinfoRteTempoGetGlobalLevel  (day + 1, slot / 2);
+    }
+    
+    // check calendar for Tempo contracts
+    if (TeleinfoRtePointeIsEnabled ())
+    {
+      update = false;
+      if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_EJP")) == 0) update = true;
+      else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("EJP")) == 0) update = true;
+      if (update) level = TeleinfoRtePointeGetGlobalLevel (day + 1, slot / 2);
+    }   
+  }
 #endif      // USE_TELEINFO_RTE
 
   return level;
@@ -667,7 +645,8 @@ void TeleinfoDriverAppendAlert ()
   char    str_source[TIC_ALERT_SRC_SIZE];
 
   // start of section
-  ResponseAppend_P (PSTR (",\"ALERT\":{"));
+  MiscOptionPrepareJsonSection ();
+  ResponseAppend_P (PSTR ("\"ALERT\":{"));
 
   // loop thru alerts
   for (index = 0; index < TIC_ALERT_MAX; index ++)
@@ -714,7 +693,7 @@ void TeleinfoDriverAppendMeterSensor ()
       // if needed, publish phase data
       value = phase + 1;
       ResponseAppend_P (PSTR (",\"U%u\":%d,\"I%u\":%d.%02d"), value, teleinfo_conso.phase[phase].voltage, value, teleinfo_conso.phase[phase].current / 1000, teleinfo_conso.phase[phase].current % 1000 / 10);
-      ResponseAppend_P (PSTR (",\"P%u\":%d,\"W%u\":%d"), value, teleinfo_conso.phase[phase].papp, value, teleinfo_conso.phase[phase].pact);
+      ResponseAppend_P (PSTR (",\"P%u\":%d,\"W%u\":%d"),      value, teleinfo_conso.phase[phase].papp,    value, teleinfo_conso.phase[phase].pact);
     } 
 
     // conso : values and cosphi
@@ -738,7 +717,7 @@ void TeleinfoDriverAppendMeterSensor ()
     ResponseAppend_P (PSTR (",\"PW\":%d"), teleinfo_prod.pact);
 
     // prod : cosphi
-    if (teleinfo_prod.cosphi.quantity >= TIC_COSPHI_MIN) ResponseAppend_P (PSTR (",\"PC\":%d.%02d"), teleinfo_prod.cosphi.value / 1000, teleinfo_prod.cosphi.value % 1000 / 10);
+    ResponseAppend_P (PSTR (",\"PC\":%d.%02d"), teleinfo_prod.cosphi.value / 1000, teleinfo_prod.cosphi.value % 1000 / 10);
 
     // prod : average power
     ResponseAppend_P (PSTR (",\"PAVG\":%d"), (long)teleinfo_prod.pact_avg);
@@ -778,22 +757,24 @@ void TeleinfoDriverAppendContractSensor ()
   ResponseAppend_P (PSTR (",\"name\":\"%s\""), str_value);
 
   // contract period
-  TeleinfoContractGetPeriodLabel (str_value, sizeof (str_value));
+  TeleinfoContractPeriodGetLabel (str_value, sizeof (str_value));
   ResponseAppend_P (PSTR (",\"period\":\"%s\""), str_value);
 
   // period profile
-  TeleinfoContractGetPeriodProfile (str_value, sizeof (str_value));
+  TeleinfoContractPeriodGetProfile (str_value, sizeof (str_value));
   ResponseAppend_P (PSTR (",\"profile\":\"%s\""), str_value);
 
   // period color
-  index = TeleinfoContractGetPeriodLevel ();
+  index = TeleinfoContractPeriodGetLevel ();
   GetTextIndexed (str_value, sizeof (str_value), index, kTeleinfoLevelLabel);
   ResponseAppend_P (PSTR (",\"color\":\"%s\""), str_value);
 
-  // period type
-  index = TeleinfoContractGetPeriodHP ();
+  // period type (hp / hp)
+  index = TeleinfoContractPeriodGetHP ();
   GetTextIndexed (str_value, sizeof (str_value), index, kTeleinfoHourLabel);
   ResponseAppend_P (PSTR (",\"hour\":\"%s\""), str_value);
+  GetTextIndexed (str_value, sizeof (str_value), index, kTeleinfoHourFlag);
+  ResponseAppend_P (PSTR (",\"hc\":\"%s\""), str_value);
 
   // level today at 12h
   index = TeleinfoDriverCalendarGetLevel (TIC_DAY_TODAY, UINT8_MAX, false);
@@ -812,7 +793,7 @@ void TeleinfoDriverAppendContractSensor ()
   // loop to publish conso counters
   for (index = 0; index < teleinfo_contract_db.period_qty; index ++)
   {
-    TeleinfoContractGetPeriodCode (str_period, sizeof (str_period), index);
+    TeleinfoContractPeriodGetKey (str_period, sizeof (str_period), index);
     lltoa (teleinfo_conso_wh.index[index], str_value, 10);
     ResponseAppend_P (PSTR (",\"%s\":%s"), str_period, str_value);
   }
@@ -865,9 +846,9 @@ void TeleinfoDriverAppendRelaySensor ()
     {
       // period status
       status = (index == teleinfo_contract.period);
-      level  = TeleinfoContractGetPeriodLevel (index);
-      hchp   = TeleinfoContractGetPeriodHP (index);
-      TeleinfoContractGetPeriodLabel (str_name, sizeof (str_name), index);
+      level  = TeleinfoContractPeriodGetLevel (index);
+      hchp   = TeleinfoContractPeriodGetHP (index);
+      TeleinfoContractPeriodGetLabel (str_name, sizeof (str_name), index);
       if (!first) ResponseAppend_P (PSTR (","));
       ResponseAppend_P (PSTR ("\"C%u\":\"%u,%u,%u,%s\""), index + 1, status, level, hchp, str_name);
       first = false;
@@ -884,7 +865,7 @@ void TeleinfoDriverAppendCalendarSensor ()
 
   // publish CAL current data
   MiscOptionPrepareJsonSection ();
-  ResponseAppend_P (PSTR ("\"CAL\":{\"level\":%u,\"hp\":%u}"), TeleinfoContractGetPeriodLevel (), TeleinfoContractGetPeriodHP ());
+  ResponseAppend_P (PSTR ("\"CAL\":{\"level\":%u,\"hp\":%u}"), TeleinfoContractPeriodGetLevel (), TeleinfoContractPeriodGetHP ());
 }
 
 /**************************/
@@ -1203,14 +1184,23 @@ void TeleinfoCalendarSetDate (const uint16_t year, const uint8_t month, const ui
 // set period on current slot
 void TeleinfoCalendarSetDailyCalendar (const uint8_t day, const uint8_t period)
 {
+  bool    is_ejp, is_tempo;
   uint8_t index, period_hc, period_hp;
 
   // check parameters
   if (day >= TIC_DAY_AFTER) return;
   if (period >= TIC_PERIOD_MAX) return;
-  
+
+  // look for EJP or TEMPO contract
+  is_ejp   = false;
+  is_tempo = false;
+  if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_EJP")) == 0) is_ejp = true;
+  else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("EJP")) == 0) is_ejp = true;
+  else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_TEMPO")) == 0) is_tempo = true;
+  else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("TEMPO")) == 0) is_tempo = true;
+
   // if dealing with EJP calendar and announcing pointe
-  if (((teleinfo_contract_db.type == TIC_C_HIS_EJP) || (teleinfo_contract_db.type == TIC_C_STD_EJP)) && (period == 1))
+  if (is_ejp && (period == 1))
   {
     // if today before 1h -> set period today 0h-1h
     if ((day == TIC_DAY_TODAY) && (teleinfo_meter.slot < 2)) for (index = 0; index < 2; index ++) teleinfo_calendar[TIC_DAY_TODAY].arr_slot[index] = period;
@@ -1236,7 +1226,7 @@ void TeleinfoCalendarSetDailyCalendar (const uint8_t day, const uint8_t period)
   }
 
   // check if default Tempo calendar should be applied
-  else if (((teleinfo_contract_db.type == TIC_C_HIS_TEMPO) || (teleinfo_contract_db.type == TIC_C_STD_TEMPO)) && (period >= 2))
+  else if (is_tempo && (period >= 2))
   {
     // calculate HC and HP periods
     period_hc = period - (period % 2);
@@ -1277,13 +1267,13 @@ void TeleinfoCalendarSetDemain (const char* pstr_color)
   if (!RtcTime.valid) return;
 
   // detect color
-  level = TeleinfoContractDetectPeriodLevel (pstr_color);
+  level = TeleinfoContractPeriodDetectLevel (pstr_color);
   if (level == TIC_LEVEL_NONE) return;
 
   // check if contract is compatible, calculate period accordingly
-  if (teleinfo_contract_db.type == TIC_C_HIS_TEMPO) period = 2 * level - 2;
-    else if (teleinfo_contract_db.type == TIC_C_HIS_EJP) period = level / 3;
-    else return;
+  if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_TEMPO")) == 0) period = 2 * level - 2;
+  else if (strcmp_P (teleinfo_contract_db.str_code, PSTR ("_EJP")) == 0) period = level / 3;
+  else return;
 
   // set period
   TeleinfoCalendarSetDailyCalendar (TIC_DAY_TMROW, period);
@@ -1446,16 +1436,14 @@ void TeleinfoDriverInit ()
   teleinfo_meter.json.live = false;
   teleinfo_meter.json.tic  = false;
 
-  // meter timestamps
-//  for (index = 0; index < TIC_WEB_MAX; index ++) teleinfo_meter.arr_web_ts[index] = 0;
-
   // reset contract data
-  TeleinfoContractInit ();
+  TeleinfoContractInit (false);
 
-  // load configuration and data
+  // load settings
   TeleinfoDriverLoadSettings ();
-  TeleinfoDriverLoadData ();
-  AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: Configuration loaded, contract %s, %u periods"), teleinfo_contract_db.str_code, teleinfo_contract_db.period_qty);
+
+  // log
+  AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: Configuration loaded"));
 
 #ifdef USE_LIGHT
   // init LED presence
@@ -1520,7 +1508,7 @@ void TeleinfoDriverReception ()
       case 0x0D: TeleinfoReceptionLineStop ();     break;       // line stop
       default:
         // if needed, set line separator
-        if (character == 0x09) teleinfo_meter.sep_line = 0x09;
+        if ((teleinfo_meter.nb_message <= TIC_MESSAGE_MIN) && (character == 0x09)) teleinfo_meter.sep_line = 0x09;
 
         // append separator to line
         str_character[0] = character;
@@ -1599,12 +1587,11 @@ void TeleinfoDriverRemoveEnergySensor ()
   int start, stop;
 
   // look for energy section
-  start = TasmotaGlobal.mqtt_data.indexOf (F ("\"ENERGY\"")); 
+  start = TasmotaGlobal.mqtt_data.indexOf (F (",\"ENERGY\"")); 
   if (start > 0)
   {
-    stop = TasmotaGlobal.mqtt_data.substring (start).indexOf ("},");
-    if (stop == -1) stop = TasmotaGlobal.mqtt_data.substring (start).indexOf ("}");
-    if (stop != -1) TasmotaGlobal.mqtt_data.remove (start, stop + 2);
+    stop = TasmotaGlobal.mqtt_data.substring (start).indexOf ("}");
+    if (stop != -1) TasmotaGlobal.mqtt_data.remove (start, stop + 1);
   }
 }
 
@@ -2099,12 +2086,12 @@ void TeleinfoDriverWebSensor ()
 
   // set reception status
   pstr_alert = nullptr;
-  if (teleinfo_meter.serial < TIC_SERIAL_GPIO) pstr_alert = PSTR ("TInfo Rx non configuré");
-    else if (teleinfo_meter.serial < TIC_SERIAL_SPEED) pstr_alert = PSTR ("Vitesse non configurée");
+  if (teleinfo_meter.serial < TIC_SERIAL_GPIO)           pstr_alert = PSTR ("TInfo Rx non configuré");
+    else if (teleinfo_meter.serial < TIC_SERIAL_SPEED)   pstr_alert = PSTR ("Vitesse non configurée");
     else if (teleinfo_meter.serial == TIC_SERIAL_FAILED) pstr_alert = PSTR ("Problème d'initialisation");
-    else if (TasmotaGlobal.global_state.network_down) pstr_alert = PSTR ("Connexion réseau en cours");
-    else if (teleinfo_meter.nb_message == 0) pstr_alert = PSTR ("Aucune donnée publiée");
-    else if (teleinfo_sleep.nb_change > 0) pstr_alert = PSTR ("Nouveau contrat détecté");
+    else if (TasmotaGlobal.global_state.network_down)    pstr_alert = PSTR ("Connexion réseau en cours");
+    else if (teleinfo_meter.nb_message == 0)             pstr_alert = PSTR ("Aucune donnée publiée");
+    else if (teleinfo_sleep.nb_change > 0)               pstr_alert = PSTR ("Nouveau contrat détecté");
 
   // if needed, display warning
   if (pstr_alert != nullptr) WSContentSend_P (PSTR ("<div class='tic'><div class='tic10'>⚠️</div><div class='warn'>%s</div><div class='tic10'>⚠️</div></div>\n"), pstr_alert);
@@ -2116,10 +2103,10 @@ void TeleinfoDriverWebSensor ()
     if (pstr_alert != nullptr) WSContentSend_P (PSTR ("<hr>\n"));
 
     // meter model, manufacturer and year and contract
-    if (teleinfo_contract.mode != 0)
+    if (teleinfo_contract_db.mode != 0)
     {
       // mode
-      GetTextIndexed (str_color, sizeof (str_color), teleinfo_contract.mode, kTeleinfoModeIcon);
+      GetTextIndexed (str_color, sizeof (str_color), teleinfo_contract_db.mode, kTeleinfoModeIcon);
       WSContentSend_P (PSTR ("<div class='tic ticb'><div class='tic10l'>%s</div>"), str_color);
 
       // model
@@ -2143,7 +2130,7 @@ void TeleinfoDriverWebSensor ()
 
     // set reception LED
     level = TeleinfoDriverLedGetStatus ();
-    if (level == TIC_LED_STEP_OK) GetTextIndexed (str_text, sizeof (str_text), TeleinfoContractGetPeriodLevel (), kTeleinfoLevelIcon);
+    if (level == TIC_LED_STEP_OK) GetTextIndexed (str_text, sizeof (str_text), TeleinfoContractPeriodGetLevel (), kTeleinfoLevelIcon);
       else str_text[0] = 0;
 
     // display counters
@@ -2172,15 +2159,16 @@ void TeleinfoDriverWebSensor ()
       // contrat name and power
       TeleinfoContractGetName (str_text, sizeof (str_text));
       WSContentSend_P (PSTR ("<div class='tic ticb'><div class='tic70l'>%s</div>"), str_text);
-      if (teleinfo_contract_db.type != UINT8_MAX)
+//      if (teleinfo_contract_db.type != UINT8_MAX)
+      if (teleinfo_contract_db.str_code[0] != 0)
       {
         if (teleinfo_contract.phase > 1) sprintf_P (str_text, PSTR ("%ux"), teleinfo_contract.phase);
           else str_text[0] = 0;
         WSContentSend_P (PSTR ("<div class='tic18r'>%s%d</div>"), str_text, teleinfo_contract.ssousc / 1000);
       }
-      if (teleinfo_contract.unit == TIC_UNIT_KVA) strcpy_P (str_text, PSTR ("kVA")); 
-        else if (teleinfo_contract.unit == TIC_UNIT_KW) strcpy_P (str_text, PSTR ("kW"));
-        else str_text[0] = 0;
+
+      // contrat unit
+      GetTextIndexed (str_text, sizeof (str_text), teleinfo_contract_db.unit, kTeleinfoContractUnit);
       WSContentSend_P (PSTR ("<div class='tic02'></div><div class='tic10l'>%s</div></div>\n"), str_text);
 
       // contract production period
@@ -2197,17 +2185,18 @@ void TeleinfoDriverWebSensor ()
       // contract conso periods
       for (index = 0; index < TIC_PERIOD_MAX; index++)
       {
-        if (teleinfo_contract_db.arr_period[index].valid || (teleinfo_conso_wh.index[index] > 0))
+//        if (teleinfo_contract_db.arr_period[index].valid || (teleinfo_conso_wh.index[index] > 0))
+        if (teleinfo_contract_db.arr_period[index].valid)
         {
           // period indicator
           strcpy_P (str_text, PSTR ("tic36"));
-          if (TeleinfoContractGetPeriodHP () == 0) strcat_P (str_text, PSTR (" tico75"));
+          if (TeleinfoContractPeriodGetHP () == 0) strcat_P (str_text, PSTR (" tico75"));
 
           // color if current period
           if (teleinfo_contract.period == index)
           {
             // set level color and dot
-            level = TeleinfoContractGetPeriodLevel ();
+            level = TeleinfoContractPeriodGetLevel ();
             sprintf_P (str_color, PSTR (" lv%u"), level);
             strcat (str_text, str_color);
             if (level == TIC_LEVEL_WHITE) strcat_P (str_text, PSTR (" ticblk"));
@@ -2215,7 +2204,7 @@ void TeleinfoDriverWebSensor ()
           WSContentSend_P (PSTR ("<div class='tic'><div class='tic16'></div><div class='%s'>"), str_text);
 
           // period label and value
-          TeleinfoContractGetPeriodLabel (str_text, sizeof (str_text), index);
+          TeleinfoContractPeriodGetLabel (str_text, sizeof (str_text), index);
           lltoa (teleinfo_conso_wh.index[index] / 1000, str_color, 10);
           value = (long)(teleinfo_conso_wh.index[index] % 1000);
           WSContentSend_P (PSTR ("%s</div><div class='tic36r'>%s,%03d</div><div class='tic02'></div><div class='tic10l'>kWh</div></div>\n"), str_text, str_color, value);
@@ -2283,7 +2272,7 @@ void TeleinfoDriverWebSensor ()
 
       // today's and yesterday's total
       if (teleinfo_conso_wh.yesterday > 0) WSContentSend_P (PSTR ("<div class='tic'><div class='tic16'></div><div class='tic37l'>%s</div><div class='tic35r'>%d,%03d</div><div class='tic02'></div><div class='tic10l'>kWh</div></div>\n"), PSTR ("Hier"),        teleinfo_conso_wh.yesterday / 1000, abs (teleinfo_conso_wh.yesterday % 1000));
-      if (teleinfo_conso_wh.total > 0)     WSContentSend_P (PSTR ("<div class='tic'><div class='tic16'></div><div class='tic37l'>%s</div><div class='tic35r'>%d,%03d</div><div class='tic02'></div><div class='tic10l'>kWh</div></div>\n"), PSTR ("Aujourd'hui"), teleinfo_conso_wh.today / 1000,     abs (teleinfo_conso_wh.today % 1000));
+      if (teleinfo_conso_wh.total     > 0) WSContentSend_P (PSTR ("<div class='tic'><div class='tic16'></div><div class='tic37l'>%s</div><div class='tic35r'>%d,%03d</div><div class='tic02'></div><div class='tic10l'>kWh</div></div>\n"), PSTR ("Aujourd'hui"), teleinfo_conso_wh.today / 1000,     abs (teleinfo_conso_wh.today % 1000));
     }
 
     WSContentSend_P (PSTR ("</div>\n"));    // sec
@@ -2351,7 +2340,7 @@ void TeleinfoDriverWebSensor ()
   if (teleinfo_config.calendar)
   {
     // separator and header
-    GetTextIndexed (str_color, sizeof (str_color), TeleinfoContractGetPeriodLevel (), kTeleinfoLevelIcon);  
+    GetTextIndexed (str_color, sizeof (str_color), TeleinfoContractPeriodGetLevel (), kTeleinfoLevelIcon);  
     WSContentSend_P (PSTR ("<div class='sec' onclick=\"onClickMain(\'%s?%s=%u\')\">\n"), PSTR_TIC_PAGE_DISPLAY, PSTR (CMND_TIC_MAIN), TIC_DISPLAY_CALENDAR);
     WSContentSend_P (PSTR ("<div class='tic ticb'><div class='tic48l'>Calendrier</div>"));
     if (!teleinfo_config.arr_main[TIC_DISPLAY_CALENDAR]) WSContentSend_P (PSTR ("<div class='tic40r'></div><div class='tic02'></div><div class='tic10l'>%s</div>"), str_color);
@@ -2708,9 +2697,9 @@ bool Xdrv98 (const uint32_t function)
   if (!result && TeleinfoDriverIsPowered ()) result = XdrvTeleinfoGraph (function);
 #endif  // USE_TELEINFO_GRAPH
 
-#ifdef USE_UFILESYS
+#ifdef USE_TELEINFO_HISTO
   if (!result && TeleinfoDriverIsPowered ()) result = XdrvTeleinfoHisto (function);
-#endif  //  USE_UFILESYS
+#endif  //  USE_TELEINFO_HISTO
 
 #ifdef USE_TELEINFO_SOLAR
   if (!result && TeleinfoDriverIsPowered ()) result = XdrvTeleinfoSolar (function);

@@ -146,7 +146,7 @@ void TeleinfoPrometheusAppendGeneral ()
   lltoa (teleinfo_meter.ident, str_serial, 10);
   TeleinfoContractGetName (str_contract, sizeof (str_contract));
   TeleinfoPrometheusCleanupString (str_contract);
-  TeleinfoContractGetPeriodLabel (str_period, sizeof (str_period));
+  TeleinfoContractPeriodGetLabel (str_period, sizeof (str_period));
   TeleinfoPrometheusCleanupString (str_period);
 
   // meter general data
@@ -159,10 +159,10 @@ void TeleinfoPrometheusAppendGeneral ()
     WSContentSend_P (PSTR ("meter_period_index %u\n"), teleinfo_contract.period + 1);
 
     // period level
-    WSContentSend_P (PSTR ("meter_level_index %u\n"), TeleinfoContractGetPeriodLevel ());
+    WSContentSend_P (PSTR ("meter_level_index %u\n"), TeleinfoContractPeriodGetLevel ());
 
     // period type
-    WSContentSend_P (PSTR ("meter_hchp_index %u\n"), TeleinfoContractGetPeriodHP ());
+    WSContentSend_P (PSTR ("meter_hchp_index %u\n"), TeleinfoContractPeriodGetHP ());
 
     // total conso counter
     lltoa (teleinfo_conso_wh.total, str_value, 10);

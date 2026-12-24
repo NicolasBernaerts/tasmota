@@ -25,9 +25,9 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#ifdef ESP32
 #ifdef USE_TELEINFO
 #ifdef USE_TELEINFO_HISTO
-#ifdef USE_UFILESYS
 
 /*************************************************\
  *               Variables
@@ -1228,7 +1228,7 @@ void TeleinfoHistoWebPage ()
 
   for (index = 0; index < CALENDAR_PERIOD_MAX; index ++)
   {
-    GetTextIndexed (str_text, sizeof (str_text), index, kHistoPeriod);
+    GetTextIndexed (str_text, sizeof (str_text), index, kCalendarPeriod);
     if (histo_status.period != index) WSContentSend_P (PSTR ("<a href='%s?period=%u'>"), PSTR_HISTO_PAGE, index);
     WSContentSend_P (PSTR ("<div class='item'>%s</div>"), str_text);
     if (histo_status.period != index) WSContentSend_P (PSTR ("</a>"));
@@ -1368,7 +1368,7 @@ void TeleinfoHistoWebPage ()
     if (teleinfo_conso_wh.index[index] > 0)
     {
       choice = TeleinfoHistoButtonStatus (2 + index, str_status, sizeof (str_status));
-      TeleinfoContractGetPeriodLabel (str_text, sizeof (str_text), index);
+      TeleinfoContractPeriodGetLabel (str_text, sizeof (str_text), index);
       WSContentSend_P (PSTR ("<a href='%s?%s=%u'><div class='item c%u%s'>%s</div></a>\n"), PSTR_HISTO_PAGE, PSTR (CMND_HISTO_DISPLAY), choice, index, str_status, str_text);
     }
 
@@ -1430,6 +1430,6 @@ bool XdrvTeleinfoHisto (const uint32_t function)
   return result;
 }
 
-#endif    // USE_UFILESYS
 #endif    // USE_TELEINFO_HISTO
 #endif    // USE_TELEINFO
+#endif    // ESP32

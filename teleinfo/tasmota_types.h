@@ -453,7 +453,7 @@ typedef union {
   uint32_t display : 1;               // display data on main page
   uint32_t skip : 3;                  // frames to send with live stream (1:all, 2:1 out of 2, ...)
   uint32_t cal_hexa : 1;              // flag to read calendar periods in hexa
-  uint32_t spare31 : 1;               // kept for future use
+  uint32_t distri : 1;                // flag to use distributor indexes (EASDxx) instead of provider index (EASFxx)
   };
 } TeleinfoCfg;
 

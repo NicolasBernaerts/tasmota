@@ -1,7 +1,7 @@
 /*
   xdrv_98_00_teleinfo_data.ino - Data structure used by all modules of France Teleinfo energy sensor
 
-  Copyright (C) 2019-2025 Nicolas Bernaerts
+  Copyright (C) 2019-2026 Nicolas Bernaerts
 
   Version history :
     10/07/2025 v1.0 - Refactoring based on Tasmota 15
@@ -59,6 +59,7 @@ TasmotaSerial *teleinfo_serial = nullptr;
 #define TIC_LINE_SIZE               128       // maximum size of a received TIC line
 #define TIC_ETIQUETTE_SIZE          12        // maximum size of a TIC etiquette
 #define TIC_CONTRACT_CODE_SIZE      20        // max size of a contract code
+#define TIC_CONTRACT_LABEL_SIZE     24        // max size of a contract label
 #define TIC_PERIOD_CODE_SIZE        16        // max size of period code
 #define TIC_PERIOD_LABEL_SIZE       20        // max size of period label
 #define TIC_PERIOD_MAX              14        // maximum number of indexes per contract
@@ -140,42 +141,39 @@ TasmotaSerial *teleinfo_serial = nullptr;
 constexpr char PSTR_TIC_PAGE_DISPLAY[] PROGMEM = "/tic-disp";
 
 // data file
-#define TIC_DATA_VERSION            1         // saved data version
-const char PSTR_DRIVER_DATA_FILE[]  PROGMEM = "/teleinfo-contract.dat";
+#define TIC_DATA_VERSION            2         // counter data version
+const char PSTR_DRIVER_DATA_FILE[]  PROGMEM = "/teleinfo-counter.dat";
 
 // default LED brightness
 #define TIC_BRIGHT_DEFAULT          50        // default LED brightness
 
 // EnergyConfig commands
-const char kTeleinfoEnergyCommands[] PROGMEM =    "historique"   "|"   "standard"   "|"   "speed"   "|"   "detect"   "|"   "noraw"   "|"   "full"   "|"   "period"   "|"   "live"   "|"   "skip"   "|"   "bright"   "|"   "percent"   "|"   "stats"   "|"   "error"   "|"   "reset"   "|"    "calraz"   "|"   "calhexa"   "|"   "prod"   "|"   "trigger"   "|"    "display"   "|"    "cosphi"   "|" CMND_TIC_POLICY "|" CMND_TIC_METER "|" CMND_TIC_CALENDAR "|" CMND_TIC_RELAY;
-enum TeleinfoEnergyCommand                   { TIC_CMND_HISTORIQUE, TIC_CMND_STANDARD, TIC_CMND_SPEED, TIC_CMND_DETECT, TIC_CMND_NORAW, TIC_CMND_FULL, TIC_CMND_PERIOD, TIC_CMND_LIVE, TIC_CMND_SKIP, TIC_CMND_BRIGHT, TIC_CMND_PERCENT, TIC_CMND_STATS, TIC_CMND_ERROR, TIC_CMND_RESET,  TIC_CMND_CALRAZ, TIC_CMND_CALHEXA, TIC_CMND_PROD, TIC_CMND_TRIGGER,  TIC_CMND_DISPLAY,  TIC_CMND_COSPHI,  TIC_CMND_POLICY  ,  TIC_CMND_METER  ,  TIC_CMND_CALENDAR  ,  TIC_CMND_RELAY};
+const char kTeleinfoEnergyCommands[] PROGMEM =    "historique"   "|"   "standard"   "|"   "speed"   "|"   "noraw"   "|"   "full"   "|"   "period"   "|"   "live"   "|"   "skip"   "|"   "bright"   "|"   "percent"   "|"   "stats"   "|"   "error"   "|"   "reset"   "|"    "calraz"   "|"   "calhexa"   "|"   "prod"   "|"   "trigger"   "|"    "display"   "|"    "cosphi"   "|"    "distri"   "|"    "delta"   "|" CMND_TIC_POLICY "|" CMND_TIC_METER "|" CMND_TIC_CALENDAR "|" CMND_TIC_RELAY;
+enum TeleinfoEnergyCommand                   { TIC_CMND_HISTORIQUE, TIC_CMND_STANDARD, TIC_CMND_SPEED, TIC_CMND_NORAW, TIC_CMND_FULL, TIC_CMND_PERIOD, TIC_CMND_LIVE, TIC_CMND_SKIP, TIC_CMND_BRIGHT, TIC_CMND_PERCENT, TIC_CMND_STATS, TIC_CMND_ERROR, TIC_CMND_RESET,  TIC_CMND_CALRAZ, TIC_CMND_CALHEXA, TIC_CMND_PROD, TIC_CMND_TRIGGER,  TIC_CMND_DISPLAY,  TIC_CMND_COSPHI,  TIC_CMND_DISTRI,  TIC_CMND_DELTA,  TIC_CMND_POLICY  ,  TIC_CMND_METER  ,  TIC_CMND_CALENDAR  ,  TIC_CMND_RELAY};
 
 // Data publication commands
-static const char kTeleinfoDriverCommands[]  PROGMEM =          "|tic";
+static const char kTeleinfoDriverCommands[]  PROGMEM = "|"         "tic"         ;
 void (* const TeleinfoDriverCommand[])(void) PROGMEM = { &CmndTeleinfoDriverTIC };
 
 // Data diffusion policy
-enum TeleinfoMessagePolicy { TIC_POLICY_TELEMETRY, TIC_POLICY_DELTA, TIC_POLICY_MESSAGE, TIC_POLICY_MAX };
-const char kTeleinfoMessagePolicy[] PROGMEM = "A chaque Télémétrie|Evolution de ±|A chaque message reçu";
+enum TeleinfoMessagePolicy                  {  TIC_POLICY_TELEMETRY  ,  TIC_POLICY_DELTA  ,    TIC_POLICY_MESSAGE   , TIC_POLICY_MAX };
+const char kTeleinfoMessagePolicy[] PROGMEM = "A chaque Télémétrie" "|" "Evolution de ±" "|" "A chaque message reçu";
 
 // power calculation units
-enum TeleinfoContractUnit { TIC_UNIT_NONE, TIC_UNIT_KVA, TIC_UNIT_KW, TIC_UNIT_MAX };
+enum TeleinfoContractUnit                  { TIC_UNIT_UNKNOWN, TIC_UNIT_KVA, TIC_UNIT_KW, TIC_UNIT_MAX };
+const char kTeleinfoContractUnit[] PROGMEM =        ""      "|"   "kVA"   "|"    "kW"                   ;
 
 // power calculation units
 enum TeleinfoDisplayType { TIC_DISPLAY_CONTRACT, TIC_DISPLAY_CONSO, TIC_DISPLAY_PRODUCTION, TIC_DISPLAY_CALENDAR, TIC_DISPLAY_RELAY, TIC_DISPLAY_SOLAR, TIC_DISPLAY_FORECAST, TIC_DISPLAY_WINKY, TIC_DISPLAY_ECOWATT, TIC_DISPLAY_TEMPO, TIC_DISPLAY_POINTE, TIC_DISPLAY_MAX };
 
-// publication type
-//enum TeleinfoWebType                   { TIC_WEB_MQTT, TIC_WEB_HTTP, TIC_WEB_HTTPS, TIC_WEB_MAX };
-//const uint16_t arrTeleinfoWebDelay[] = {      490    ,     1090    ,      2490                  };
-
 // config : contract
-enum TeleinfoContractKey { TIC_CONTRACT_INDEX, TIC_CONTRACT_NAME, TIC_CONTRACT_PERIOD, TIC_CONTRACT_MAX };                                                                                                                                 // contract parameters
+enum TeleinfoContractKey                  {    TIC_CONTRACT_INDEX    ,    TIC_CONTRACT_NAME     ,    TIC_CONTRACT_PERIOD   , TIC_CONTRACT_MAX };                                                                                                                                 // contract parameters
 const char kTeleinfoContractKey[] PROGMEM = CMND_TIC_CONTRACT_INDEX "|" CMND_TIC_CONTRACT_NAME "|" CMND_TIC_CONTRACT_PERIOD;                                                                                       // contract keys
 
 // published data 
 enum TeleinfoPublish { TIC_PUB_CONNECT,
                        TIC_PUB_CONTRACT, TIC_PUB_CONTRACT_NAME, TIC_PUB_CONTRACT_SERIAL,
-                       TIC_PUB_CALENDAR, TIC_PUB_CALENDAR_PERIOD, TIC_PUB_CALENDAR_COLOR, TIC_PUB_CALENDAR_HOUR, TIC_PUB_CALENDAR_TODAY, TIC_PUB_CALENDAR_TOMRW, 
+                       TIC_PUB_CALENDAR, TIC_PUB_CALENDAR_PERIOD, TIC_PUB_CALENDAR_COLOR, TIC_PUB_CALENDAR_HOUR, TIC_PUB_CALENDAR_HC, TIC_PUB_CALENDAR_TODAY, TIC_PUB_CALENDAR_TOMRW, 
                        TIC_PUB_PROD, TIC_PUB_PROD_P, TIC_PUB_PROD_W, TIC_PUB_PROD_C, TIC_PUB_PROD_YTDAY, TIC_PUB_PROD_TODAY,  
                        TIC_PUB_CONSO, TIC_PUB_CONSO_P, TIC_PUB_CONSO_W, TIC_PUB_CONSO_C, TIC_PUB_CONSO_U, TIC_PUB_CONSO_I, TIC_PUB_CONSO_YTDAY, TIC_PUB_CONSO_TODAY, 
                        TIC_PUB_PH1, TIC_PUB_PH1_U, TIC_PUB_PH1_I, TIC_PUB_PH1_P, TIC_PUB_PH1_W, 
@@ -203,32 +201,35 @@ enum TeleinfoPublish { TIC_PUB_CONNECT,
 
 // phase colors
 enum TeleinfoPhase                       { TIC_PHASE_CONSO1, TIC_PHASE_CONSO2, TIC_PHASE_CONSO3, TIC_PHASE_PROD,    TIC_PHASE_SOLAR     ,  TIC_PHASE_FORECAST , TIC_PHASE_END };
-const char kTeleinfoPhaseLabel[] PROGMEM =    "Phase 1"   "|"   "Phase 2"   "|"   "Phase 3"   "|"  "Revente"  "|" "Production Solaire" "|" "Prévision Solaire"; // phase label
-const char kTeleinfoPhaseColor[] PROGMEM =   "#04a5fb"  "|"  "#e72eff"  "|"  "#91919c"  "|" "#29a842" "|"     "#dd9900"      "|"     "#ccaa00"    ; // phase bar graph colors
+const char kTeleinfoPhaseLabel[] PROGMEM =    "Phase 1"   "|"   "Phase 2"   "|"   "Phase 3"   "|"  "Revente"  "|" "Production Solaire" "|" "Prévision Solaire";                     // phase label
+const char kTeleinfoPhaseColor[] PROGMEM =   "#04a5fb"  "|"  "#e72eff"  "|"  "#91919c"  "|" "#29a842" "|"     "#dd9900"      "|"     "#ccaa00"    ;                     // phase bar graph colors
 
 // contract periods
 #define TIC_DAY_SLOT_MAX 48
 enum TeleinfoPeriodDay   { TIC_DAY_TODAY, TIC_DAY_TMROW, TIC_DAY_AFTER, TIC_DAY_MAX};
-//const char kTeleinfoPeriodDay[] PROGMEM =    "Aujour."  "|"  "Demain"  "|"  "Après-d.";
 
 // contract hours
 enum TeleinfoHourType                   { TIC_HOUR_HC, TIC_HOUR_HP, TIC_HOUR_MAX };
+const char kTeleinfoHourFlag[]  PROGMEM =    "ON"   "|"    "OFF"  ;
+const char kTeleinfoHourBool[]  PROGMEM =   "true"  "|"   "false"  ;
+const char kTeleinfoHourJson[]  PROGMEM =    "hc"   "|"    "hp"   ;
 const char kTeleinfoHourShort[] PROGMEM =    "HC"   "|"    "HP"   ;
 const char kTeleinfoHourLabel[] PROGMEM =  "Creuse" "|"  "Pleine" ;
 
 // contract periods
 enum TeleinfoLevel                               { TIC_LEVEL_NONE, TIC_LEVEL_BLUE, TIC_LEVEL_WHITE, TIC_LEVEL_RED, TIC_LEVEL_PROD , TIC_LEVEL_SOLAR, TIC_LEVEL_FORECAST, TIC_LEVEL_END };
+const char    kTeleinfoLevelJson[]     PROGMEM =         ""     "|"    "blue"   "|"    "white"   "|"    "red"   "|"                                                    ;
 const char    kTeleinfoLevelShort[]    PROGMEM =        "ND"    "|"     "JB"    "|"     "JW"     "|"     "JR"   "|"                                                    ;
 const char    kTeleinfoLevelLabel[]    PROGMEM =     "Inconnu"  "|"   "Bleu"    "|"    "Blanc"   "|"    "Rouge" "|"   "Revente"  "|"  "Solaire"   "|"   "Prévision"    ;
-const char    kTeleinfoLevelIcon[]     PROGMEM =        "❔"    "|"     "🔵"    "|"     "⚪"     "|"     "🔴"   "|"                                                    ;
+const char    kTeleinfoLevelIcon[]     PROGMEM =        "🟡"    "|"     "🔵"    "|"     "⚪"     "|"     "🔴"   "|"                                                    ;
 const char    kTeleinfoLevelCalColor[] PROGMEM =      "#555"  "|"   "#06b"  "|"   "#ddd"   "|"   "#b00" "|"    "#0a0"  "|"   "#fb0"   "|"    "#dc0"      ;   // calendar color for period levels
 const char    kTeleinfoLevelCalText[]  PROGMEM =      "#fff"  "|"   "#fff"  "|"   "#000"   "|"   "#fff" "|"    "#fff"  "|"   "#000"   "|"    "#000"      ;   // calendar color for period text
-const char    kTeleinfoLevelCalDot[]   PROGMEM =        "⚪"    "|"     "⚪"    "|"     "⚫"     "|"     "⚪"   "|"                                                    ;   // calendar period dot
+const char    kTeleinfoLevelCalDot[]   PROGMEM =        "🟡"    "|"     "⚪"    "|"     "⚫"     "|"     "⚪"   "|"                                                    ;   // calendar period dot
 const uint8_t arrTeletinfoLedColor[][3]        = {  {255,255,0}  ,    {0,0,255}  ,  {255,255,255} ,   {255,0,0}  ,     {0,255,0}  ,   {255,255,0}                     };   // led color (RGB)
 
 // alert levels
 enum TeleinfoAlertType              { TIC_ALERT_PERIOD, TIC_ALERT_OVERVOLT, TIC_ALERT_OVERLOAD, TIC_ALERT_MAX };
-const char kTeleinfoAlert[] PROGMEM =      "period"    "|"    "volt"     "|"      "load"     "|"               ;                                                                                                                             // units labels
+const char kTeleinfoAlert[] PROGMEM =     "period"   "|"      "volt"     "|"      "load"     "|"               ;                                                                                                                             // units labels
 
 // serial port management
 enum TeleinfoSerialStatus { TIC_SERIAL_INIT, TIC_SERIAL_GPIO, TIC_SERIAL_SPEED, TIC_SERIAL_FAILED, TIC_SERIAL_ACTIVE, TIC_SERIAL_STOPPED, TIC_SERIAL_MAX };
@@ -259,19 +260,19 @@ enum TicEtiquetteUnknown                   { TIC_UKN_NONE, TIC_UKN_ADCO, TIC_UKN
 const char kTicEtiquetteUnknown[]  PROGMEM =            "|"   "ADCO"  "|"   "ADSC"  "|"   "ADS"  "|"   "CONTRAT"  "|"   "JAUNE"  "|"    "MESURES1"  ;
 
 enum TicEtiquetteHisto                     { TIC_HIS_NONE = TIC_UKN_MAX, TIC_HIS_ADCO, TIC_HIS_OPTARIF, TIC_HIS_ISOUSC, TIC_HIS_BASE, TIC_HIS_HCHC, TIC_HIS_HCHP, TIC_HIS_EJPHN, TIC_HIS_EJPHPM, TIC_HIS_BBRHCJB, TIC_HIS_BBRHPJB, TIC_HIS_BBRHCJW, TIC_HIS_BBRHPJW, TIC_HIS_BBRHCJR, TIC_HIS_BBRHPJR,  TIC_HIS_PEJP, TIC_HIS_PTEC, TIC_HIS_IINST, TIC_HIS_IINST1, TIC_HIS_IINST2, TIC_HIS_IINST3, TIC_HIS_ADPS, TIC_HIS_PAPP, TIC_HIS_DEMAIN, TIC_HIS_ADIR1, TIC_HIS_ADIR2, TIC_HIS_ADIR3, TIC_HIS_MAX };
-const char kTicEtiquetteHisto[]    PROGMEM =                               "|ADCO"       "|OPTARIF"       "|ISOUSC"       "|BASE"       "|HCHC"       "|HCHP"       "|EJPHN"       "|EJPHPM"      "|BBRHCJB"       "|BBRHPJB"        "|BBRHCJW"       "|BBRHPJW"       "|BBRHCJR"       "|BBRHPJR"       "|PEJP"        "|PTEC"       "|IINST"       "|IINST1"       "|IINST2"       "|IINST3"       "|ADPS"      "|PAPP"         "|DEMAIN"        "|ADIR1"       "|ADIR2"       "|ADIR3";
+const char kTicEtiquetteHisto[]    PROGMEM =                          "|"   "ADCO"  "|"    "OPTARIF" "|"   "ISOUSC"  "|"   "BASE"  "|"   "HCHC"  "|"   "HCHP"  "|"   "EJPHN"  "|"   "EJPHPM"  "|"    "BBRHCJB" "|"   "BBRHPJB"  "|"   "BBRHCJW"  "|"   "BBRHPJW"  "|"   "BBRHCJR"  "|"   "BBRHPJR"  "|"    "PEJP"  "|"   "PTEC"  "|"   "IINST"  "|"   "IINST1"  "|"   "IINST2"  "|"   "IINST3"  "|"   "ADPS"  "|"   "PAPP"  "|"   "DEMAIN"  "|"   "ADIR1"  "|"   "ADIR2"  "|"   "ADIR3"   ;
 
-enum TicEtiquetteStandard                  { TIC_STD_NONE = TIC_HIS_MAX, TIC_STD_ADSC,  TIC_STD_DATE, TIC_STD_NGTF, TIC_STD_LTARF, TIC_STD_NTARF, TIC_STD_EAST, TIC_STD_EASF01, TIC_STD_EASF02, TIC_STD_EASF03, TIC_STD_EASF04, TIC_STD_EASF05, TIC_STD_EASF06, TIC_STD_EASF07, TIC_STD_EASF08, TIC_STD_EASF09, TIC_STD_EASF10, TIC_STD_EAIT, TIC_STD_IRMS1, TIC_STD_IRMS2, TIC_STD_IRMS3, TIC_STD_URMS1, TIC_STD_URMS2, TIC_STD_URMS3, TIC_STD_PREF, TIC_STD_PCOUP, TIC_STD_SINSTS, TIC_STD_SINSTS1, TIC_STD_SINSTS2, TIC_STD_SINSTS3, TIC_STD_SINSTI, TIC_STD_UMOY1, TIC_STD_UMOY2, TIC_STD_UMOY3, TIC_STD_STGE, TIC_STD_DPM1, TIC_STD_DPM2, TIC_STD_DPM3, TIC_STD_FPM1, TIC_STD_FPM2, TIC_STD_FPM3, TIC_STD_RELAIS, TIC_STD_PJOURF1, TIC_STD_PPOINTE, TIC_STD_MAX };
-const char kTicEtiquetteStandard[] PROGMEM =                               "|ADSC"        "|DATE"       "|NGTF"       "|LTARF"       "|NTARF"       "|EAST"       "|EASF01"       "|EASF02"       "|EASF03"       "|EASF04"       "|EASF05"       "|EASF06"       "|EASF07"       "|EASF08"       "|EASF09"       "|EASF10"       "|EAIT"       "|IRMS1"       "|IRMS2"       "|IRMS3"       "|URMS1"        "|URMS2"      "|URMS3"       "|PREF"       "|PCOUP"       "|SINSTS"       "|SINSTS1"       "|SINSTS2"       "|SINSTS3"       "|SINSTI"       "|UMOY1"       "|UMOY2"       "|UMOY3"       "|STGE"       "|DPM1"       "|DPM2"       "|DPM3"       "|FPM1"       "|FPM2"       "|FPM3"       "|RELAIS"        "|PJOURF+1"      "|PPOINTE";
+enum TicEtiquetteStandard                  { TIC_STD_NONE = TIC_HIS_MAX, TIC_STD_ADSC,  TIC_STD_DATE, TIC_STD_NGTF, TIC_STD_LTARF, TIC_STD_NTARF, TIC_STD_EAST, TIC_STD_EASF01, TIC_STD_EASF02, TIC_STD_EASF03, TIC_STD_EASF04, TIC_STD_EASF05, TIC_STD_EASF06, TIC_STD_EASF07, TIC_STD_EASF08, TIC_STD_EASF09, TIC_STD_EASF10, TIC_STD_EASD01, TIC_STD_EASD02, TIC_STD_EASD03, TIC_STD_EASD04, TIC_STD_EAIT, TIC_STD_IRMS1, TIC_STD_IRMS2, TIC_STD_IRMS3, TIC_STD_URMS1, TIC_STD_URMS2, TIC_STD_URMS3, TIC_STD_PREF, TIC_STD_PCOUP, TIC_STD_SINSTS, TIC_STD_SINSTS1, TIC_STD_SINSTS2, TIC_STD_SINSTS3, TIC_STD_SINSTI, TIC_STD_UMOY1, TIC_STD_UMOY2, TIC_STD_UMOY3, TIC_STD_STGE, TIC_STD_DPM1, TIC_STD_DPM2, TIC_STD_DPM3, TIC_STD_FPM1, TIC_STD_FPM2, TIC_STD_FPM3, TIC_STD_RELAIS, TIC_STD_PJOURF1, TIC_STD_PPOINTE, TIC_STD_MAX };
+const char kTicEtiquetteStandard[] PROGMEM =                          "|"   "ADSC"  "|"   "DATE"   "|"   "NGTF"  "|"   "LTARF"  "|"   "NTARF"  "|"   "EAST"  "|"   "EASF01"  "|"   "EASF02"  "|"   "EASF03"  "|"   "EASF04"  "|"   "EASF05"  "|"   "EASF06"  "|"   "EASF07"  "|"   "EASF08"  "|"   "EASF09"  "|"   "EASF10"  "|"   "EASD01"  "|"   "EASD02"  "|"   "EASD03"  "|"   "EASD04"  "|"   "EAIT"  "|"   "IRMS1"  "|"   "IRMS2"  "|"   "IRMS3"  "|"   "URMS1"  "|"   "URMS2"  "|"   "URMS3"  "|"   "PREF"  "|"   "PCOUP"  "|"   "SINSTS"  "|"   "SINSTS1"  "|"   "SINSTS2"  "|"   "SINSTS3"  "|"   "SINSTI"  "|"   "UMOY1"  "|"   "UMOY2"  "|"   "UMOY3"  "|"   "STGE"  "|"   "DPM1"  "|"   "DPM2"  "|"   "DPM3"  "|"   "FPM1"  "|"   "FPM2"  "|"   "FPM3"  "|"   "RELAIS"  "|"   "PJOURF+1" "|"   "PPOINTE"   ;
 
-enum TicEtiquettePmePmi                    { TIC_PME_NONE = TIC_STD_MAX, TIC_PME_ADS, TIC_PME_MESURES1, TIC_PME_DATE,  TIC_PME_EAS,  TIC_PME_EAPPS, TIC_PME_PTCOUR1, TIC_PME_EAPS, TIC_PME_PS, TIC_PME_PREAVIS, TIC_PME_MAX };
-const char kTicEtiquettePmePmi[]   PROGMEM =                               "|ADS"       "|MESURES1"       "|DATE"        "|EA_s"       "|EAPP_s"      "|PTCOUR1"       "|EAP_s"      "|PS"      "|PREAVIS";
+enum TicEtiquettePmePmi                    { TIC_PME_NONE = TIC_STD_MAX, TIC_PME_ADS, TIC_PME_MESURES1, TIC_PME_DATE, TIC_PME_EAS, TIC_PME_EAPPS, TIC_PME_PTCOUR1, TIC_PME_EAPS, TIC_PME_PS, TIC_PME_PREAVIS, TIC_PME_MAX };
+const char kTicEtiquettePmePmi[]   PROGMEM =                          "|"   "ADS"  "|"   "MESURES1"  "|"   "DATE"  "|"  "EA_s"  "|"  "EAPP_s"  "|"   "PTCOUR1"  "|"  "EAP_s"  "|"   "PS"  "|"   "PREAVIS"   ;
 
 enum TicEtiquetteEmeraude                  { TIC_EME_NONE = TIC_PME_MAX, TIC_EME_CONTRAT, TIC_EME_APPLI, TIC_EME_DATECOUR, TIC_EME_EA, TIC_EME_ERP, TIC_EME_PTCOUR, TIC_EME_PREAVIS, TIC_EME_EAPP, TIC_EME_EAPPM, TIC_EME_EAPHCE, TIC_EME_EAPHCH, TIC_EME_EAPHH, TIC_EME_EAPHCD, TIC_EME_EAPHD, TIC_EME_EAPJA, TIC_EME_EAPHPE, TIC_EME_EAPHPH, TIC_EME_EAPHPD, TIC_EME_EAPSCM, TIC_EME_EAPHM, TIC_EME_EAPDSM, TIC_EME_PSP, TIC_EME_PSPM, TIC_EME_PSHPH, TIC_EME_PSHPD, TIC_EME_PSHCH, TIC_EME_PSHCD, TIC_EME_PSHPE, TIC_EME_PSHCE, TIC_EME_PSJA, TIC_EME_PSHH, TIC_EME_PSHD, TIC_EME_PSHM, TIC_EME_PSDSM, TIC_EME_PSSCM, TIC_EME_U10MN, TIC_EME_MAX };
-const char kTicEtiquetteEmeraude[] PROGMEM =                               "|CONTRAT"       "|Appli"       "|DATECOUR"       "|EA"       "|ERP"       "|PTCOUR"       "|PREAVIS"       "|EApP"       "|EApPM"       "|EApHCE"       "|EApHCH"       "|EApHH"       "|EApHCD"       "|EApHD"       "|EApJA"       "|EApHPE"       "|EApHPH"       "|EApHPD"       "|EApSCM"       "|EApHM"       "|EApDSM"       "|PSP"       "|PSPM"       "|PSHPH"       "|PSHPD"       "|PSHCH"       "|PSHCD"       "|PSHPE"       "|PSHCE"       "|PSJA"       "|PSHH"       "|PSHD"       "|PSHM"       "|PSDSM"       "|PSSCM"       "|U10MN";
+const char kTicEtiquetteEmeraude[] PROGMEM =                          "|"   "CONTRAT"  "|"   "Appli"  "|"   "DATECOUR"  "|"   "EA"  "|"   "ERP"  "|"   "PTCOUR"  "|"   "PREAVIS"  "|"   "EApP"  "|"   "EApPM"  "|"   "EApHCE"  "|"   "EApHCH"  "|"   "EApHH"  "|"   "EApHCD"  "|"   "EApHD"  "|"   "EApJA"  "|"   "EApHPE"  "|"   "EApHPH"  "|"   "EApHPD"  "|"   "EApSCM"  "|"   "EApHM"  "|"   "EApDSM"  "|"   "PSP"  "|"   "PSPM"  "|"   "PSHPH"  "|"   "PSHPD"  "|"   "PSHCH"  "|"   "PSHCD"  "|"   "PSHPE"  "|"   "PSHCE"  "|"   "PSJA"  "|"   "PSHH"  "|"   "PSHD"  "|"   "PSHM"  "|"   "PSDSM"  "|"   "PSSCM"  "|"   "U10MN"   ;
 
 enum TicEtiquetteJaune                     { TIC_JAU_NONE = TIC_EME_MAX, TIC_JAU_JAUNE, TIC_JAU_ENERG,  TIC_JAU_MAX };
-const char kTicEtiquetteJaune[]    PROGMEM =                               "|JAUNE"       "|ENERG";
+const char kTicEtiquetteJaune[]    PROGMEM =                          "|"   "JAUNE"  "|"   "ENERG"   ;
 
 // arrays of etiquettes and delta in global index
 const uint8_t arrTicEtiquetteDelta[]          = { TIC_UKN_NONE,  TIC_HIS_NONE, TIC_STD_NONE, TIC_PME_NONE, TIC_EME_NONE, TIC_JAU_NONE };
@@ -305,120 +306,6 @@ const char kTicModel70to79[]   PROGMEM = "Linky Monophasé 60A,Gen3|Linky Tripha
 const char kTicModel80to89[]   PROGMEM = "||||||SEI Mono. 60A 60Hz,Gen3|SEI Tri. 60A 60Hz,Gen3|ACTARIS Mono. PLC DSMR2.2|ACTARIS Tri. PLC DSMR2.2";
 const char kTicModel90to99[]   PROGMEM = "Monophasé CPL intégré,Gen1|Triphasé CPL intégré,Gen2|Linky ORES Mono. 90A,Gen3|Linky ORES Tri. 60A 3fils,Gen3|Linky ORES Tri. 60A 4fils,Gen3";
 
-// Contracts & Periods
-// --------------------
-
-// Inconnu
-const char kTicPeriodUnknown[]         PROGMEM = "";
-
-// Historique Base
-const char kTicPeriodHistoBase[]       PROGMEM = "1|1|1|TH..|Toutes Heures";
-
-// Historique Heure Pleine / Heure creuse
-const char kTicPeriodHistoHcHp[]       PROGMEM = "1|1|0|HC..|Creuses"            "|"  "2|1|1|HP..|Pleines";
-
-// Historique EJP
-const char kTicPeriodHistoEjp[]        PROGMEM = "1|1|1|HN..|Normale"            "|"  "2|3|1|PM..|Pointe Mobile";
-
-// Historique Tempo
-const char kTicPeriodHistoTempo[]      PROGMEM =  "1|1|0|HCJB|Creuses Bleu"      "|"  "2|1|1|HPJB|Pleines Bleu" 
-                                              "|" "3|2|0|HCJW|Creuses Blanc"     "|"  "4|2|1|HPJW|Pleines Blanc"
-                                              "|" "5|3|0|HCJR|Creuses Rouge"     "|"  "6|3|1|HPJR|Pleines Rouge";
-
-// Standard Base
-const char kTicPeriodStdBase[]         PROGMEM = "1|1|1|BASE|Toutes Heures";
-
-// Standard Heure Pleine / Heure creuse
-const char kTicPeriodStdHcHp[]         PROGMEM = "1|1|0|HEURE CREUSE|Creuses"    "|"  "2|1|1|HEURE PLEINE|Pleines"; 
-
-// Standard Heure Pleine / Heure creuse 12h30
-const char kTicPeriodStdHcHp12h[]      PROGMEM = "1|1|0|HEURES CREUSES|Creuses"  "|"  "2|1|1|HEURES PLEINES|Pleines";
-
-// Standard EJP
-const char kTicPeriodStdEjp[]          PROGMEM = "1|1|1|HEURE NORMALE|Normale"   "|"  "2|3|1|HEURE POINTE|Pointe Mobile";
-
-// Standard Tempo 
-const char kTicPeriodStdTempo[]        PROGMEM = "1|1|0|HC BLEU|Creuses Bleu"    "|"  "2|1|1|HP BLEU|Pleines Bleu"
-                                           "|" "3|2|0|HC BLANC|Creuses Blanc"    "|"  "4|2|1|HP BLANC|Pleines Blanc"
-                                           "|" "5|3|0|HC ROUGE|Creuses Rouge"    "|"  "6|3|1|HP ROUGE|Pleines Rouge";
-
-// Standard TempoAP7
-const char kTicPeriodStdTempoAP7[]     PROGMEM = "1|1|0|HCJB|Creuses Bleu"       "|"  "2|1|1|HPJB|Pleines Bleu"
-                                             "|" "3|2|0|HCJW|Creuses Blanc"      "|"  "4|2|1|HPJW|Pleines Blanc"
-                                             "|" "5|3|0|HCJR|Creuses Rouge"      "|"  "6|3|1|HPJR|Pleines Rouge";
-
-// Standard Pointe Mobile
-const char kTicPeriodStdPointeMobile[] PROGMEM = "1|1|0|HC Jnormal|Creuses Normal"  "|"  "2|1|1|HP Jnormal|Pleines Normal"
-                                             "|" "3|3|0|HC Pointe|Creuses Pointe"   "|"  "4|3|1|HP Pointe|Pleines Pointe";
-
-// Standard Super Creuses
-const char kTicPeriodStdSupCreuse[]    PROGMEM = "1|1|0|H SUPER CREUSES|Super Creuses"  "|"  "2|1|0|HEURES CREUSES|Creuses"  "|" "3|1|1|HEURES PLEINES|Pleines";
-
-// Standard Semaine / Week-end
-const char kTicPeriodStdWeekEnd[]      PROGMEM = "1|1|0|HEURE WEEK-END|Week-end"    "|"  "2|1|1|HEURE SEMAINE|Semaine"; 
-
-// Standard Semaine / Week-end
-const char kTicPeriodStdHCWeekEnd[]    PROGMEM = "1|1|0|HEURE CREUSE|Creuses"    "|"  "2|1|1|HEURE PLEINE|Pleines"  "|" "3|1|0|HEURE WEEK-END|Week-end";
-
-// PME/PMI 
-const char kTicPeriodPmePmi[]          PROGMEM =  "1|3|1|P|Pointe Fixe"             "|"  "2|3|1|M|Pointe Mobile"
-                                              "|" "3|1|0|HH|Hiver"
-                                              "|" "4|1|1|HP|Pleines"                "|"  "5|1|0|HC|Creuses"
-                                              "|" "6|2|1|HPH|Pleines Hiver"         "|"  "7|2|0|HCH|Creuses Hiver"
-                                              "|" "8|1|1|HPE|Pleines Eté"           "|"  "9|1|0|HCE|Creuses Eté"
-                                              "|" "10|1|1|HPD|Pleines demi-saison"  "|"  "11|1|0|HCD|Creuses demi-saison"
-                                              "|" "12|1|0|JA|Juillet-Août";
-
-// Emeraude 2 quadrants - A5 Base, A8 Basen A5 EJP, A8 EJP, A8 Modulable
-const char kTicPeriodEmeraude[]        PROGMEM = "1|3|1|P|Pointe Fixe"           "|"  "2|3|1|PM|Pointe Mobile"     
-                                              "|" "3|1|1|HPH|Pleines Hiver"      "|"  "4|1|1|HPD|Pleines demi-saison"
-                                              "|" "5|1|0|HCH|Creuses Hiver"      "|"  "6|1|0|HCD|Creuses demi-saison"
-                                              "|" "7|1|1|HPE|Pleines Ete"        "|"  "8|1|0|HCE|Creuses Ete"
-                                              "|" "9|1|1|JA|Juillet-Aout"        "|"  "10|1|1|HH|Hiver"                 "|" "11|1|1|HD|Demi-saison"
-                                              "|" "12|3|1|HM|Hiver Mobile"       "|"  "13|3|1|DSM|Demi-saison Mobile"   "|" "14|3|0|SCM|Creuses Mobile";
-
-// Periods
-enum TicContract                      { TIC_C_UNKNOWN, TIC_C_HIS_BASE, TIC_C_HIS_HCHP, TIC_C_HIS_EJP, TIC_C_HIS_TEMPO, TIC_C_STD_BASE,   TIC_C_STD_HCHP    , TIC_C_STD_HCHP12H, TIC_C_STD_EJP, TIC_C_STD_TEMPO, TIC_C_STD_TEMPOAP7, TIC_C_STD_POINTEMOBILE, TIC_C_STD_SUPCREUSE , TIC_C_STD_WEEKEND, TIC_C_STD_HCWEEKEND, TIC_C_PME_BT4SUP36, TIC_C_PME_BT5SUP36, TIC_C_PME_TVA5_BASE, TIC_C_PME_TVA8_BASE,   TIC_C_PME_TJMU  , TIC_C_PME_TJLU_SD , TIC_C_PME_TJLU_P , TIC_C_PME_TJLU_PH , TIC_C_PME_TJLU_CH , TIC_C_PME_TJEJP, TIC_C_PME_TJEJP_SD, TIC_C_PME_TJEJP_PM, TIC_C_PME_TJEJP_HH, TIC_C_PME_HTA5, TIC_C_PME_HTA8, TIC_C_EME_A5_BASE, TIC_C_EME_A8_BASE, TIC_C_EME_A5_EJP, TIC_C_EME_A8_EJP, TIC_C_EME_A8_MOD, TIC_C_MAX };
-const char kTicContractCode[] PROGMEM =             "|"    "TH.."   "|"     "HC.."  "|"    "EJP."  "|"     "BBR"    "|"    "BASE"   "|" "H PLEINE/CREUSE" "|"   "HC-12H30"   "|"     "EJP"  "|"    "TEMPO"   "|"   "TEMP00AP7"   "|"    "Pointe Mobile"  "|" "H SUPER CREUSES" "|"    "Week-End"  "|" "HC et Week-End" "|"  "BT 4 SUP36"   "|"   "BT 5 SUP36"  "|"   "TV A5 BASE"   "|"   "TV A8 BASE"    "|"     "TJ MU"    "|"    "TJ LU-SD"   "|"    "TJ LU-P"   "|"    "TJ LU-PH"   "|"    "TJ LU-CH"   "|"    "TJ EJP"  "|"    "TJ EJP-SD"  "|"    "TJ EJP-PM"  "|"    "TJ EJP-HH"  "|"   "HTA 5"   "|"   "HTA 8"   "|"    "BASE_A5"   "|"   "BASE_A8"    "|"    "EJP_A5"   "|"   "EJP_A8"    "|"    "MOD";
-const char kTicContractName[] PROGMEM =             "|"    "Base"   "|"    "HC/HP"  "|"    "EJP"   "|"    "Tempo"   "|"    "Base"   "|"      "HC/HP"      "|"  "HC/HP 12h30" "|"     "EJP"  "|"    "Tempo"   "|"   "Tempo AP7"   "|"    "Pointe Mobile"  "|"  "Super Creuses"  "|"    "Week-End"  "|" "HC et Week-End" "|"   "BT>36kVA 4p" "|"   "BT>36kVA 5p" "|"  "Vert A5 Base"  "|"  "Vert A8 Base"   "|"  "Jaune Moyen" "|" "Jaune Long SD" "|" "Jaune Long P" "|" "Jaune Long PH" "|" "Jaune Long CH" "|"  "Jaune EJP" "|"  "Jaune EJP SD" "|"  "Jaune EJP PM" "|"  "Jaune EJP HH" "|"   "HTA 5p"  "|"   "HTA 8p"  "|"    "A5 Base"   "|"   "A8 Base"    "|"    "A5 EJP"   "|"   "A8 EJP"    "|"   "A8 Mod";
-
-// association between contract index and list of periods
-const char *const arr_kTicPeriod[] PROGMEM = { kTicPeriodUnknown,           // TIC_C_UNKNOWN
-                                               kTicPeriodHistoBase,         // TIC_C_HIS_BASE
-                                               kTicPeriodHistoHcHp,         // TIC_C_HIS_HCHP
-                                               kTicPeriodHistoEjp,          // TIC_C_HIS_EJP
-                                               kTicPeriodHistoTempo,        // TIC_C_HIS_TEMPO
-                                               kTicPeriodStdBase,           // TIC_C_STD_BASE
-                                               kTicPeriodStdHcHp,           // TIC_C_STD_HCHP
-                                               kTicPeriodStdHcHp12h,        // TIC_C_STD_HCHP12H
-                                               kTicPeriodStdEjp,            // TIC_C_STD_EJP
-                                               kTicPeriodStdTempo,          // TIC_C_STD_TEMPO
-                                               kTicPeriodStdTempoAP7,       // TIC_C_STD_TEMPOAP7
-                                               kTicPeriodStdPointeMobile,   // TIC_C_STD_POINTEMOBILE
-                                               kTicPeriodStdSupCreuse,      // TIC_C_STD_SUPCREUSE
-                                               kTicPeriodStdWeekEnd,        // TIC_C_STD_WEEKEND
-                                               kTicPeriodStdHCWeekEnd,      // TIC_C_STD_HCWEEKEND
-                                               kTicPeriodPmePmi,            // TIC_C_PME_BT4SUP36
-                                               kTicPeriodPmePmi,            // TIC_C_PME_BT5SUP36
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TVA5_BASE
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TVA8_BASE
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJMU
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJLU_SD
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJLU_P
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJLU_PH
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJLU_CH
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJEJP
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJEJP_SD
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJEJP_PM
-                                               kTicPeriodPmePmi,            // TIC_C_PME_TJEJP_HH
-                                               kTicPeriodPmePmi,            // TIC_C_PME_HTA5
-                                               kTicPeriodPmePmi,            // TIC_C_PME_HTA8
-                                               kTicPeriodEmeraude,          // TIC_C_EME_A5_BASE
-                                               kTicPeriodEmeraude,          // TIC_C_EME_A8_BASE
-                                               kTicPeriodEmeraude,          // TIC_C_EME_A5_EJP
-                                               kTicPeriodEmeraude,          // TIC_C_EME_A8_EJP
-                                               kTicPeriodEmeraude };        // TIC_C_EME_A8_MOD
-
 /****************************************\
  *                 Data
 \****************************************/
@@ -426,8 +313,9 @@ const char *const arr_kTicPeriod[] PROGMEM = { kTicPeriodUnknown,           // T
 // teleinfo : configuration
 // ------------------------
 
-struct {                   // 38 bytes
+struct {                                  // 38 bytes
   bool     display  = false;                            // display data on main page
+  bool     distri   = false;                            // Use distributeur data instead of producteur
   bool     battery  = false;                            // device is running on battery
   bool     meter    = true;                             // publish METER & PROD section
   bool     energy   = false;                            // publish ENERGY section
@@ -452,29 +340,29 @@ struct {                   // 38 bytes
 // teleinfo : calendar
 // -------------------
 
-struct tic_cal_day {               // 53 bytes
-  uint8_t  level;                                       // maximum level of the day
-  uint8_t  arr_slot[TIC_DAY_SLOT_MAX];                  // period slots within the day
-  uint32_t date;                                        // date in YYYYMMDD00 format
+struct tic_cal_day {                      // 53 bytes
+  uint8_t  level;                               // maximum level of the day
+  uint8_t  arr_slot[TIC_DAY_SLOT_MAX];          // period slots within the day
+  uint32_t date;                                // date in YYYYMMDD00 format
 };
 
-tic_cal_day teleinfo_calendar[TIC_DAY_MAX];             // today, tomorrow and day after calendar, 169 bytes
+tic_cal_day teleinfo_calendar[TIC_DAY_MAX];     // today, tomorrow and day after calendar, 169 bytes
 
 // teleinfo : message
 // ------------------
 
-struct tic_line {                 // esp8266 37 bytes, esp32 125 bytes
-  char str_etiquette[TIC_ETIQUETTE_SIZE];               // line etiquette
-  char str_donnee[TIC_DONNEE_SIZE];                     // line donnee
-  char checksum;                                        // line checksum
+struct tic_line {                         // esp8266 37 bytes, esp32 125 bytes
+  char str_etiquette[TIC_ETIQUETTE_SIZE];       // line etiquette
+  char str_donnee[TIC_DONNEE_SIZE];             // line donnee
+  char checksum;                                // line checksum
 };
 
-struct tic_pointe {               // 8 bytes
+struct tic_pointe {                       // 8 bytes
   uint32_t start;                               // start date with slot
   uint32_t stop;                                // stop date with slot
 };
 
-struct {                   // esp8266 4469 bytes, esp32 18825 bytes
+struct {                                  // esp8266 4469 bytes, esp32 18825 bytes
   bool     injection      = false;                    // flag to detect injection part of message (Emeraude 4 quadrand)
   bool     error          = false;                    // error during current message reception
   uint8_t  period         = UINT8_MAX;                // period index in current message
@@ -497,34 +385,36 @@ struct {                   // esp8266 4469 bytes, esp32 18825 bytes
 // teleinfo : contract
 // -------------------
 
-struct { 
-  bool    changed    = false;                   // flag to indicate that contract has changed
-  uint8_t unit       = TIC_UNIT_NONE;           // default contract unit
-  uint8_t mode       = TIC_MODE_UNKNOWN;        // meter mode (historic, standard)
-  uint8_t period     = UINT8_MAX;               // current period index
-  uint8_t phase      = 1;                       // number of phases
-  long    isousc     = 0;                       // contract max current per phase
-  long    ssousc     = 0;                       // contract max power per phase
+struct {                                // 27 bytes
+  bool    changed = false;                      // flag to indicate that contract has changed
+  uint8_t period  = UINT8_MAX;                  // current period index
+  uint8_t phase   = 1;                          // number of phases
+  long    isousc  = 0;                          // contract max current per phase
+  long    ssousc  = 0;                          // contract max power per phase
   char    str_period[TIC_PERIOD_CODE_SIZE];     // code of current period
 } teleinfo_contract;
 
-struct tic_period {               // 39 bytes
+struct tic_period {                     // 39 bytes
   bool    valid;                                // period validity
   uint8_t level;                                // period level
   uint8_t hchp;                                 // period hp flag
+  char    str_key[TIC_PERIOD_CODE_SIZE];        // period publication key
   char    str_code[TIC_PERIOD_CODE_SIZE];       // period code
   char    str_label[TIC_PERIOD_LABEL_SIZE];     // period label
 };
 
-struct {
-  uint8_t type       = UINT8_MAX;               // contract family index
-  uint8_t period_qty = 0;                       // number of periods in contract
+struct {                                // 586 bytes
+  uint8_t mode         = TIC_MODE_UNKNOWN;      // meter mode (historic, standard, pme/pmi, ...)
+  uint8_t unit         = TIC_UNIT_UNKNOWN;      // contract unit
+  uint8_t period_qty   = 0;                     // number of periods in contract
+  uint8_t previous_qty = 0;                     // number of periods in previous contract
   char    str_code[TIC_CONTRACT_CODE_SIZE];     // code of current contract
+  char    str_name[TIC_CONTRACT_LABEL_SIZE];    // label of current contract
   tic_period arr_period[TIC_PERIOD_MAX];        // periods in the contract
 } teleinfo_contract_db;
 
 #ifdef ESP32
-RTC_DATA_ATTR struct {            // 2 bytes data in NVRAM to survive deepsleep
+RTC_DATA_ATTR struct {                    // 2 bytes data in NVRAM to survive deepsleep
 #else
 struct {
 #endif
@@ -535,18 +425,18 @@ struct {
 // teleinfo : meter
 // ----------------
 
-struct tic_alert {                // 10 bytes
+struct tic_alert {                        // 10 bytes
   uint32_t timeout;                             // timeout of current alert
   char     str_source[TIC_ALERT_SRC_SIZE];      // source of current alert
 };
 
-struct tic_json {                   // 3 bytes
+struct tic_json {                         // 3 bytes
   bool data;                                    // flag to publish ALERT, METER, RELAY, CONTRACT or CAL
   bool tic;                                     // flag to publish TIC
   bool live;                                    // flag to publish LIVE
 };
 
-struct {                     // 71 bytes
+struct {                                  // 71 bytes
   bool      contact     = false;                // dry contact
   bool      pact_minus  = false;                // negative active energy
   char      sep_line    = 0;                    // detected line separator
@@ -559,7 +449,6 @@ struct {                     // 71 bytes
   uint8_t   slot        = UINT8_MAX;            // current slot
   uint16_t  year        = 0;                    // year of manufacturing of the meter
   uint32_t  date        = 0;                    // current date with slot
-//  uint32_t  arr_web_ts[TIC_WEB_MAX];            // timestamp of next web access
 
   long      nb_message  = 0;                    // total number of messages sent by the meter
   long      nb_reset    = 0;                    // total number of message reset sent by the meter
@@ -574,19 +463,19 @@ struct {                     // 71 bytes
 // teleinfo : LED management
 // -------------------------
 
-struct {                     // 11 bytes
+struct {                                  // 11 bytes
   bool     present   = false;                   // LED declared
   bool     state     = false;                   // current LED state
   uint32_t upd_stamp = UINT8_MAX;               // timestamp of last LED update
-  uint8_t  red   = 0;
-  uint8_t  green = 0;
-  uint8_t  blue  = 0;
+  uint8_t  red       = 0;
+  uint8_t  green     = 0;
+  uint8_t  blue      = 0;
 } teleinfo_led;
 
 // teleinfo : conso mode
 // ---------------------
 
-struct tic_cosphi {                 // 142 bytes
+struct tic_cosphi {                       // 142 bytes
   uint8_t index;                                // index of cosphy array current value
   uint8_t page;                                 // index of current power page
   long    value;                                // current value of cosphi
@@ -596,7 +485,7 @@ struct tic_cosphi {                 // 142 bytes
   long    arr_page[TIC_COSPHI_PAGE];            // array of average cosphi for power pages 
 }; 
 
-struct tic_phase {                  // 34 bytes
+struct tic_phase {                        // 34 bytes
   bool  volt_set;                               // voltage set in current message
   long  voltage;                                // instant voltage (V)
   long  current;                                // instant current (mA)
@@ -604,11 +493,11 @@ struct tic_phase {                  // 34 bytes
   long  sinsts;                                 // instant apparent power (VA)
   long  pact;                                   // instant active power (W)
   long  preact;                                 // instant reactive power (VAr)
-  long  pact_last;                              // last published active power (VA)
+  long  papp_last;                              // last published instant power (VA)
   long  cosphi;                                 // current cos phi (x1000)
 };
 
-struct {                     // 441 bytes
+struct {                                  // 441 bytes
   bool    enabled    = false;                   // flag of conso status
   uint8_t relay      = 0;                       // linky virtual relays status
 
@@ -635,92 +524,93 @@ struct {                     // 441 bytes
 } teleinfo_conso;
 
 #ifdef ESP32
-RTC_DATA_ATTR struct {            // 136 bytes data in NVRAM to survive deepsleep
+RTC_DATA_ATTR struct {                    // 136 bytes data in NVRAM to survive deepsleep
 #else
 struct {
 #endif
-  long      today;                               // active power conso today (Wh)
-  long      yesterday;                           // active power conso testerday (Wh)
-  long long midnight;                            // global active conso total at previous midnight (Wh)
-  long long total;                               // global active conso total (Wh)
-  long long index[TIC_PERIOD_MAX];               // array of conso total of different tarif periods (Wh)
+  long      today     = 0;                      // active power conso today (Wh)
+  long      yesterday = 0;                      // active power conso testerday (Wh)
+  long long midnight  = 0;                      // global active conso total at previous midnight (Wh)
+  long long total     = 0;                      // global active conso total (Wh)
+  long long delta     = 0;                      // delta of global active total conso with previous contract (Wh)
+  long long index[TIC_PERIOD_MAX];              // array of conso total of different tarif periods (Wh)
 } teleinfo_conso_wh;
 
 // teleinfo : production mode
 // --------------------------
 
-struct {
-  bool  enabled         = false;               // flag of production status
-  bool  cacsi           = false;               // flag of cacsi production detected
-  bool  relay           = false;               // production relay status
+struct {                                  // 169 bytes 
+  bool  enabled         = false;                // flag of production status
+  bool  cacsi           = false;                // flag of cacsi production detected
+  bool  relay           = false;                // production relay status
 
-  float pact_avg        = 0;                   // average produced active power
-  long  papp            = 0;                   // production instant apparent power 
-  long  pact            = 0;                   // production instant active power
-  long  pact_last       = 0;                   // last published active power
-  long  delta_mwh       = 0;                   // active conso delta since last total (milli Wh)
-  long  delta_mvah      = 0;                   // apparent power counter increment (milli VAh)
+  float pact_avg        = 0;                    // average produced active power (W)
+  long  papp            = 0;                    // production instant apparent power  (VA)
+  long  pact            = 0;                    // production instant active power (W)
+  long  papp_last       = 0;                    // last published instant power (VA)
+  long  delta_mwh       = 0;                    // active conso delta since last total (milli Wh)
+  long  delta_mvah      = 0;                    // apparent power counter increment (milli VAh)
 
-  tic_cosphi cosphi;                           // global cosphi data 
+  tic_cosphi cosphi;                            // global cosphi data 
 } teleinfo_prod;
 
 #ifdef ESP32
-RTC_DATA_ATTR struct {            // 24 bytes data in NVRAM to survive deepsleep
+RTC_DATA_ATTR struct {                    // 24 bytes data in NVRAM to survive deepsleep
 #else
 struct {
 #endif
-  long  today;                                  // active power produced today (Wh)
-  long  yesterday;                              // active power produced yesterday (Wh)
-  long long midnight;                           // active power total last midnight (Wh)
-  long long total;                              // active power total
+  long      today     = 0;                      // active power produced today (Wh)
+  long      yesterday = 0;                      // active power produced yesterday (Wh)
+  long long midnight  = 0;                      // active power total last midnight (Wh)
+  long long total     = 0;                      // active power total
 } teleinfo_prod_wh;
 
 // solar production
 // ----------------
 
-struct {                     // esp8266 13 bytes, esp32 34 bytes
+struct {                                  // esp8266 13 bytes, esp32 34 bytes
   bool      enabled      = false;
-  long      pact         = 0;                 // solar production instant active power
-  long long total_wh     = 0;                 // active power total
+  long      pact         = 0;                   // solar production instant active power
+  long long total_wh     = 0;                   // active power total
 
 #ifdef USE_TELEINFO_SOLAR
-  bool      use_api      = false;             // flag for solar production API usage
-  bool      use_mqtt     = false;             // flag for solar production MQTT usage
-  uint8_t   hour         = UINT8_MAX;         // current hour
-  uint32_t  pact_time    = UINT32_MAX;        // timestamp of last received active power
-  long      today_wh     = 0;                 // active power produced today (Wh)
-  long      yesterday_wh = 0;                 // active power produced yesterday (Wh)
-  long long midnight_wh  = 0;                 // active power total last midnight (Wh)
-  char      str_topic[32];                    // general mqtt topic (W and Wh)
-  char      str_ttopic[32];                   // mqtt topic for total production (Wh)
-  char      str_pkey[16];                     // mqtt key for instant production (W)
-  char      str_tkey[16];                     // mqtt key for total production (Wh)
+  bool      use_api      = false;               // flag for solar production API usage
+  bool      use_mqtt     = false;               // flag for solar production MQTT usage
+  uint8_t   hour         = UINT8_MAX;           // current hour
+  uint32_t  pact_time    = UINT32_MAX;          // timestamp of last received active power
+  long      today_wh     = 0;                   // active power produced today (Wh)
+  long      yesterday_wh = 0;                   // active power produced yesterday (Wh)
+  long long midnight_wh  = 0;                   // active power total last midnight (Wh)
+  char      str_topic[32];                      // general mqtt topic (W and Wh)
+  char      str_ttopic[32];                     // mqtt topic for total production (Wh)
+  char      str_pkey[16];                       // mqtt key for instant production (W)
+  char      str_tkey[16];                       // mqtt key for total production (Wh)
 #endif   // USE_TELEINFO_SOLAR
 } teleinfo_solar;
 
 // solar forecast status
-struct solar_day {                  // 98 bytes
-  uint16_t total;                             // total production (wh)
-  uint16_t arr_pact[24];                      // hourly instant production (w)
-  uint16_t arr_wh[24];                        // hourly total production (wh)
+struct solar_day {                        // 98 bytes
+  uint16_t total;                               // total production (wh)
+  uint16_t arr_pact[24];                        // hourly instant production (w)
+  uint16_t arr_wh[24];                          // hourly total production (wh)
 };
 
-struct {                     // esp8266 13 bytes, esp32 300 bytes
+struct {                                  // esp8266 13 bytes, esp32 300 bytes
   bool      enabled      = false;
-  long      pact         = 0;                 // solar production instant active power
-  long long total_wh     = 0;                 // active power total
+  long      pact         = 0;                   // solar production instant active power
+  long long total_wh     = 0;                   // active power total
 
 #ifdef USE_TELEINFO_SOLAR
-  uint16_t  credit_total = 0;                 // remaining request
-  uint16_t  credit_left  = 0;                 // credit request
-  uint32_t  time_publish = UINT32_MAX;        // timestamp of next publication
-  uint32_t  time_update  = UINT32_MAX;        // timestamp of next update
-  int       declination  = 45;                // solar panel declination
-  int       azimuth      = 0;                 // solar panel azimuth
-  char      str_apikey[24];                   // forecast API key
-  char      str_place[64];                    // place given by API
-  solar_day today;                            // today's data
-  solar_day tomorrow;                         // tomorrow's data
+  uint16_t  credit_total = 0;                   // remaining request
+  uint16_t  credit_left  = 0;                   // credit request
+  uint32_t  time_publish = UINT32_MAX;          // timestamp of next publication
+  uint32_t  time_update  = UINT32_MAX;          // timestamp of next update
+  int       declination  = 45;                  // solar panel declination
+  int       azimuth      = 0;                   // solar panel azimuth
+  char      str_apikey[24];                     // forecast API key
+  char      str_place[64];                      // place given by API
+  solar_day today;                              // today's data
+  solar_day tomorrow;                           // tomorrow's data
 #endif   // USE_TELEINFO_SOLAR
 } teleinfo_forecast;
 

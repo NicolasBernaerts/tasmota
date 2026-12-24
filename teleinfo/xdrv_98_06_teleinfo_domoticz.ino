@@ -14,6 +14,7 @@
     07/09/2025 v2.1 - Limit publications to 1 per sec.
     17/03/2026 v2.2 - Publish production excess for CACSI contract
     28/09/2026 v2.3 - Check network connectivity before publication
+    09/11/2026 v2.4 - Add production to DATA_METER
 
   Configuration values are stored in :
 
@@ -173,7 +174,7 @@ void CmndTeleinfoDomoticzHelp ()
   uint8_t index;
   char    str_text[48];
 
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: commands for Teleinfo Domoticz integration"));
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Commandes pour l'intégration Domoticz :"));
   AddLog (LOG_LEVEL_INFO, PSTR ("  domo_set <0/1>     = activation de l'integration [%u]"), teleinfo_domoticz.enabled);
   AddLog (LOG_LEVEL_INFO, PSTR ("  domo_va <0/1>      = puissances en VA plutot que W [%u]"), teleinfo_domoticz.use_va);
   AddLog (LOG_LEVEL_INFO, PSTR ("  domo_key <num,idx> = index idx pour la clé num"));
@@ -222,8 +223,8 @@ void CmndTeleinfoDomoticzSetKey ()
   if (index < DOMO_DATA_MAX)
   {
     value = TeleinfoDomoticzGetKey (index);
-    if (value > 0) snprintf_P (str_data, sizeof (str_data), PSTR ("Domoticz sensor %u enabled (idx %u)"), index, value);
-      else snprintf_P (str_data, sizeof (str_data), PSTR ("Domoticz sensor %u disabled"), index);
+    if (value > 0) snprintf_P (str_data, sizeof (str_data), PSTR ("Sensor Domoticz %u activé (idx %u)"), index, value);
+      else snprintf_P (str_data, sizeof (str_data), PSTR ("Sensor Domoticz %u désactivé"), index);
     ResponseCmndChar_P (str_data);
   }
   else ResponseCmndFailed ();
@@ -240,7 +241,7 @@ void TeleinfoDomoticzInit ()
   TeleinfoDomoticzLoadConfig ();
   
   // log help command
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run domo to get help on Domoticz integration"));
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: domo pour de l'aide sur l'intégration Domoticz"));
 }
 
 // called 10 times per second
@@ -274,9 +275,10 @@ uint8_t TeleinfoDomoticzPublishNext ()
   uint8_t  index;
   uint16_t sns_index, nvalue;
   int      wifi;
-  long     value;
+  long     value1, value2;
   char     str_total_1[16];
   char     str_total_2[16];
+  char     str_total_3[16];
   char     str_svalue[64];
 
   // check for current period 
@@ -291,11 +293,10 @@ uint8_t TeleinfoDomoticzPublishNext ()
   if (teleinfo_domoticz.index < DOMO_DATA_MAX)
   {
     // init
-    value = 0;
     nvalue = 0;
-    strcpy_P (str_svalue,  PSTR (""));
-    strcpy_P (str_total_1, PSTR ("0"));
-    strcpy_P (str_total_2, PSTR ("0"));
+    value1 = 0;
+    value2 = 0;
+    str_svalue[0] = 0;
     sns_index = TeleinfoDomoticzGetKey ();
 
     // set data according to index
@@ -306,22 +307,38 @@ uint8_t TeleinfoDomoticzPublishNext ()
       case DOMO_DATA_METER_WHITE:
       case DOMO_DATA_METER_RED:
         index = teleinfo_domoticz.index * 2;
-        lltoa (teleinfo_conso_wh.index[index], str_total_1, 10);
+        lltoa (teleinfo_conso_wh.index[index],     str_total_1, 10);
         lltoa (teleinfo_conso_wh.index[index + 1], str_total_2, 10);
+        lltoa (teleinfo_prod_wh.total,             str_total_3, 10);
         if ((teleinfo_contract.period == index) || (teleinfo_contract.period == index + 1))
         {
-          if (teleinfo_domoticz.use_va) value = teleinfo_conso.papp;
-            else value = teleinfo_conso.pact;
+          // conso power
+          if (teleinfo_domoticz.use_va) value1 = teleinfo_conso.papp;
+            else value1 = teleinfo_conso.pact;
+
+          // production power
+          if (teleinfo_prod.cacsi) value2 = teleinfo_prod.papp;
+            else if (teleinfo_domoticz.use_va) value2 = teleinfo_prod.papp;
+            else value2 = teleinfo_prod.pact;
         }
-        sprintf_P (str_svalue, PSTR ("%s;%s;0;0;%d;0"), str_total_1, str_total_2, value);
+        sprintf_P (str_svalue, PSTR ("%s;%s;%s;0;%d;%d"), str_total_1, str_total_2, str_total_3, value1, value2);
         break;
 
       // total power
       case DOMO_DATA_POWER_CONSO:
         lltoa (teleinfo_conso_wh.total, str_total_1, 10);
-        if (teleinfo_domoticz.use_va) value = teleinfo_conso.papp;
-          else value = teleinfo_conso.pact;
-        sprintf_P (str_svalue, PSTR ("%s;%s;0;0;%d;0"), str_total_1, str_total_2, value);
+        lltoa (teleinfo_prod_wh.total,  str_total_2, 10);
+
+        // conso power
+        if (teleinfo_domoticz.use_va) value1 = teleinfo_conso.papp;
+          else value1 = teleinfo_conso.pact;
+
+        // production power
+        if (teleinfo_prod.cacsi) value2 = teleinfo_prod.papp;
+          else if (teleinfo_domoticz.use_va) value2 = teleinfo_prod.papp;
+          else value2 = teleinfo_prod.pact;
+
+        sprintf_P (str_svalue, PSTR ("%s;0;%s;0;%d;%d"), str_total_1, str_total_2, value1, value2);
         break;
 
       // current on 3 phases
@@ -347,16 +364,16 @@ uint8_t TeleinfoDomoticzPublishNext ()
       // prod
       case DOMO_DATA_METER_PROD:
         lltoa (teleinfo_prod_wh.total, str_total_1, 10);
-        if (teleinfo_prod.cacsi) value = teleinfo_prod.papp;
-          else if (teleinfo_domoticz.use_va) value = teleinfo_prod.papp;
-          else value = teleinfo_prod.pact;
-        sprintf_P (str_svalue, PSTR ("%s;%s;0;0;%d;0"), str_total_1, str_total_2, value);
+        if (teleinfo_prod.cacsi) value1 = teleinfo_prod.papp;
+          else if (teleinfo_domoticz.use_va) value1 = teleinfo_prod.papp;
+          else value1 = teleinfo_prod.pact;
+        sprintf_P (str_svalue, PSTR ("%s;0;0;0;%d;0"), str_total_1, value1);
         break;
 
       // current hc / hp
       case DOMO_DATA_ALERT_HCHP:
         nvalue = 1;
-        if (TeleinfoContractGetPeriodHP ()) nvalue = 0;
+        if (TeleinfoContractPeriodGetHP ()) nvalue = 0;
         if (nvalue == 0) strcpy_P (str_svalue, PSTR ("Heure Pleine")); 
           else strcpy_P (str_svalue, PSTR ("Heure Creuse"));
         break;

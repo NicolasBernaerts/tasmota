@@ -1,125 +1,129 @@
 /*
   xnrg_15_teleinfo.ino - France Teleinfo energy sensor support for Tasmota devices
 
-  Copyright (C) 2019-2023  Nicolas Bernaerts
+  Copyright (C) 2019-2026 Nicolas Bernaerts
 
   Connexions :
     * On ESP8266, Teleinfo Rx must be connected to GPIO3 (as it must be forced to 7E1)
     * On ESP32, Teleinfo Rx must NOT be connected to GPIO3 (to avoid nasty ESP32 ESP_Restart bug where ESP32 hangs if restarted when Rx is under heavy load)
-    * Teleinfo EN may (or may not) be connected to any GPIO starting from GPIO5 ...
 
   Version history :
-    05/05/2019 - v1.0  - Creation
-    16/05/2019 - v1.1  - Add Tempo and EJP contracts
-    08/06/2019 - v1.2  - Handle active and apparent power
-    05/07/2019 - v2.0  - Rework with selection thru web interface
-    02/01/2020 - v3.0  - Functions rewrite for Tasmota 8.x compatibility
-    05/02/2020 - v3.1  - Add support for 3 phases meters
-    14/03/2020 - v3.2  - Add apparent power graph
-    05/04/2020 - v3.3  - Add Timezone management
-    13/05/2020 - v3.4  - Add overload management per phase
-    19/05/2020 - v3.6  - Add configuration for first NTP server
-    26/05/2020 - v3.7  - Add Information JSON page
-    29/07/2020 - v3.8  - Add Meter section to JSON
-    05/08/2020 - v4.0  - Major code rewrite, JSON section is now TIC, numbered like new official Teleinfo module
-                         Web sensor display update
-    18/09/2020 - v4.1  - Based on Tasmota 8.4
-    07/10/2020 - v5.0  - Handle different graph periods and javascript auto update
-    18/10/2020 - v5.1  - Expose icon on web server
-    25/10/2020 - v5.2  - Real time graph page update
-    30/10/2020 - v5.3  - Add TIC message page
-    02/11/2020 - v5.4  - Tasmota 9.0 compatibility
-    09/11/2020 - v6.0  - Handle ESP32 ethernet devices with board selection
-    11/11/2020 - v6.1  - Add data.json page
-    20/11/2020 - v6.2  - Checksum bug
-    29/12/2020 - v6.3  - Strengthen message error control
-    25/02/2021 - v7.0  - Prepare compatibility with TIC standard
-                         Add power status bar
-    05/03/2021 - v7.1  - Correct bug on hardware energy counter
-    08/03/2021 - v7.2  - Handle voltage and checksum for srodatage
-    12/03/2021 - v7.3  - Use average / overload for graph
-    15/03/2021 - v7.4  - Change graph period parameter
-    21/03/2021 - v7.5  - Support for TIC Standard
-    29/03/2021 - v7.6  - Add voltage graph
-    04/04/2021 - v7.7  - Change in serial port & graph height selection
-                         Handle number of indexes according to contract
-                         Remove use of String to avoid heap fragmentation 
-    14/04/2021 - v7.8  - Calculate Cos phi and Active power (W)
-    21/04/2021 - v8.0  - Fixed IP configuration and change in Cos phi calculation
-    29/04/2021 - v8.1  - Bug fix in serial port management and realtime energy totals
-                         Control initial baud rate to avoid crash (thanks to Seb)
-    26/05/2021 - v8.2  - Add active power (W) graph
-    22/06/2021 - v8.3  - Change in serial management for ESP32
-    04/08/2021 - v9.0  - Tasmota 9.5 compatibility
-                         Add LittleFS historic data record
-                         Complete change in VA, W and cos phi measurement based on transmission time
-                         Add PME/PMI ACE6000 management
-                         Add energy update interval configuration
-                         Add TIC to TCP bridge (command 'tcpstart 8888' to publish teleinfo stream on port 8888)
-    04/09/2021 - v9.1  - Save settings in LittleFS partition if available
-                         Log rotate and old files deletion if space low
-    10/10/2021 - v9.2  - Add peak VA and V in history files
-    02/11/2021 - v9.3  - Add period and totals in history files
-                         Add simple FTP server to access history files
-    13/03/2022 - v9.4  - Change keys to ISUB and PSUB in METER section
-    20/03/2022 - v9.5  - Change serial init and major rework in active power calculation
-    01/04/2022 - v9.6  - Add software watchdog feed to avoid lock
-    22/04/2022 - v9.7  - Option to minimise LittleFS writes (day:every 1h and week:every 6h)
-                         Correction of EAIT bug
-    04/08/2022 - v9.8  - Based on Tasmota 12, add ESP32S2 support
-                         Remove FTP server auto start
-    18/08/2022 - v9.9  - Force GPIO_TELEINFO_RX as digital input
-                         Correct bug littlefs config and graph data recording
-                         Add Tempo and Production mode (thanks to Sébastien)
-                         Correct publication synchronised with teleperiod
-    26/10/2022 - v10.0 - Add bar graph monthly (every day) and yearly (every month)
-    06/11/2022 - v10.1 - Bug fixes on bar graphs and change in lltoa conversion
-    15/11/2022 - v10.2 - Add bar graph daily (every hour)
-    04/02/2023 - v10.3 - Add graph swipe (horizontal and vertical)
-                         Disable wifi sleep on ESP32 to avoid latency
-    25/02/2023 - v11.0 - Split between xnrg and xsns
-                         Use Settings->teleinfo to store configuration
-                         Update today and yesterday totals
-    03/06/2023 - v11.1 - Rewrite of Tasmota energy update
-                         Avoid 100ms rules teleperiod update
-    15/08/2023 - v11.3 - Change in cosphi calculation
-                         Reorder Tempo periods
-    25/08/2023 - v11.4 - Change in ESP32S2 partitionning (1.3M littleFS)
-                         Add serial reception in display loops to avoid errors
-    17/10/2023 - v12.1 - Handle Production & consommation simultaneously
-                         Display all periods with total
-    07/11/2023 - v12.2 - Handle RGB color according to total power
-    19/11/2023 - v13.0 - Tasmota 13 compatibility
-    03/01/2024 - v13.3 - Add alert management thru STGE
-    13/01/2024 - v13.4 - Activate serial reception when NTP time is ready
-    25/02/2024 - v13.5 - Lots of bug fixes (thanks to B. Monot and Sebastien)
-    05/03/2024 - v13.6 - Removal of all float and double calculations
-    13/04/2024 - v13.7 - Adjust cosphi calculation for auto-prod router usage
-    21/05/2024 - v14.4 - Based on Tasmota 14
-                         Add serial reception buffer to minimize reception errors
-    01/06/2024 - v14.5 - Add contract auto-discovery for unknown Standard contracts
-    28/06/2024 - v14.6 - Remove all String for ESP8266 stability
-    28/06/2024 - v14.7 - Add commands full and noraw (compatibility with official version)
-    28/08/2024 - v14.8 - Correct bug in Tempo Historique contract management
-    20/10/2024 - v14.9 - Rework in cosphi calculation
-                         Convert contract type to upper case before detection
-                         Correct brand new counter index bug
-                         Complete rewrite of calendar management
-                         Handle calendar for TEMPO and EJP in historic mode
-                         First step of generic TEMPO contract detection
-                         Avoid NTARF and STGE to detect period as they as out of synchro very often                          
-    07/05/2025 - v14.11 - Complete rewrite of speed detection
-                          Add period profile
-    10/07/2025 - v15.0  - Refactoring based on Tasmota 15
-                          Set hardware fallback to 2 on esp8266 for serial port 
-    22/09/2025 - v15.1  - Correct PME/PMI total on period switch
-                          Handle contract change 'on the fly' without reboot
-                          Detect Week-end period as HC
-                          Save data at midnight and on period change (to avoid spikes on reboot)
-                          Rework of ALERT section to separate volt, load and period
-    17/03/2026 - v15.2  - Estimate production excess for CACSI contract
-                          Disable baudrate auto-detect, set to 1200 by default (mode Historique)
-    26/06/2026 - v15.5  - Flush reception buffer at start
+    05/05/2019 - v1.0   Creation
+    16/05/2019 - v1.1   Add Tempo and EJP contracts
+    08/06/2019 - v1.2   Handle active and apparent power
+    05/07/2019 - v2.0   Rework with selection thru web interface
+    02/01/2020 - v3.0   Functions rewrite for Tasmota 8.x compatibility
+    05/02/2020 - v3.1   Add support for 3 phases meters
+    14/03/2020 - v3.2   Add apparent power graph
+    05/04/2020 - v3.3   Add Timezone management
+    13/05/2020 - v3.4   Add overload management per phase
+    19/05/2020 - v3.6   Add configuration for first NTP server
+    26/05/2020 - v3.7   Add Information JSON page
+    29/07/2020 - v3.8   Add Meter section to JSON
+    05/08/2020 - v4.0   Major code rewrite, JSON section is now TIC, numbered like new official Teleinfo module
+                        Web sensor display update
+    18/09/2020 - v4.1   Based on Tasmota 8.4
+    07/10/2020 - v5.0   Handle different graph periods and javascript auto update
+    18/10/2020 - v5.1   Expose icon on web server
+    25/10/2020 - v5.2   Real time graph page update
+    30/10/2020 - v5.3   Add TIC message page
+    02/11/2020 - v5.4   Tasmota 9.0 compatibility
+    09/11/2020 - v6.0   Handle ESP32 ethernet devices with board selection
+    11/11/2020 - v6.1   Add data.json page
+    20/11/2020 - v6.2   Checksum bug
+    29/12/2020 - v6.3   Strengthen message error control
+    25/02/2021 - v7.0   Prepare compatibility with TIC standard
+                        Add power status bar
+    05/03/2021 - v7.1   Correct bug on hardware energy counter
+    08/03/2021 - v7.2   Handle voltage and checksum for srodatage
+    12/03/2021 - v7.3   Use average / overload for graph
+    15/03/2021 - v7.4   Change graph period parameter
+    21/03/2021 - v7.5   Support for TIC Standard
+    29/03/2021 - v7.6   Add voltage graph
+    04/04/2021 - v7.7   Change in serial port & graph height selection
+                        Handle number of indexes according to contract
+                        Remove use of String to avoid heap fragmentation 
+    14/04/2021 - v7.8   Calculate Cos phi and Active power (W)
+    21/04/2021 - v8.0   Fixed IP configuration and change in Cos phi calculation
+    29/04/2021 - v8.1   Bug fix in serial port management and realtime energy totals
+                        Control initial baud rate to avoid crash (thanks to Seb)
+    26/05/2021 - v8.2   Add active power (W) graph
+    22/06/2021 - v8.3   Change in serial management for ESP32
+    04/08/2021 - v9.0   Tasmota 9.5 compatibility
+                        Add LittleFS historic data record
+                        Complete change in VA, W and cos phi measurement based on transmission time
+                        Add PME/PMI ACE6000 management
+                        Add energy update interval configuration
+                        Add TIC to TCP bridge (command 'tcpstart 8888' to publish teleinfo stream on port 8888)
+    04/09/2021 - v9.1   Save settings in LittleFS partition if available
+                        Log rotate and old files deletion if space low
+    10/10/2021 - v9.2   Add peak VA and V in history files
+    02/11/2021 - v9.3   Add period and totals in history files
+                        Add simple FTP server to access history files
+    13/03/2022 - v9.4   Change keys to ISUB and PSUB in METER section
+    20/03/2022 - v9.5   Change serial init and major rework in active power calculation
+    01/04/2022 - v9.6   Add software watchdog feed to avoid lock
+    22/04/2022 - v9.7   Option to minimise LittleFS writes (day:every 1h and week:every 6h)
+                        Correction of EAIT bug
+    04/08/2022 - v9.8   Based on Tasmota 12, add ESP32S2 support
+                        Remove FTP server auto start
+    18/08/2022 - v9.9   Force GPIO_TELEINFO_RX as digital input
+                        Correct bug littlefs config and graph data recording
+                        Add Tempo and Production mode (thanks to Sébastien)
+                        Correct publication synchronised with teleperiod
+    26/10/2022 - v10.0  Add bar graph monthly (every day) and yearly (every month)
+    06/11/2022 - v10.1  Bug fixes on bar graphs and change in lltoa conversion
+    15/11/2022 - v10.2  Add bar graph daily (every hour)
+    04/02/2023 - v10.3  Add graph swipe (horizontal and vertical)
+                        Disable wifi sleep on ESP32 to avoid latency
+    25/02/2023 - v11.0  Split between xnrg and xsns
+                        Use Settings->teleinfo to store configuration
+                        Update today and yesterday totals
+    03/06/2023 - v11.1  Rewrite of Tasmota energy update
+                        Avoid 100ms rules teleperiod update
+    15/08/2023 - v11.3  Change in cosphi calculation
+                        Reorder Tempo periods
+    25/08/2023 - v11.4  Change in ESP32S2 partitionning (1.3M littleFS)
+                        Add serial reception in display loops to avoid errors
+    17/10/2023 - v12.1  Handle Production & consommation simultaneously
+                        Display all periods with total
+    07/11/2023 - v12.2  Handle RGB color according to total power
+    19/11/2023 - v13.0  Tasmota 13 compatibility
+    03/01/2024 - v13.3  Add alert management thru STGE
+    13/01/2024 - v13.4  Activate serial reception when NTP time is ready
+    25/02/2024 - v13.5  Lots of bug fixes (thanks to B. Monot and Sebastien)
+    05/03/2024 - v13.6  Removal of all float and double calculations
+    13/04/2024 - v13.7  Adjust cosphi calculation for auto-prod router usage
+    21/05/2024 - v14.4  Based on Tasmota 14
+                        Add serial reception buffer to minimize reception errors
+    01/06/2024 - v14.5  Add contract auto-discovery for unknown Standard contracts
+    28/06/2024 - v14.6  Remove all String for ESP8266 stability
+    28/06/2024 - v14.7  Add commands full and noraw (compatibility with official version)
+    28/08/2024 - v14.8  Correct bug in Tempo Historique contract management
+    20/10/2024 - v14.9  Rework in cosphi calculation
+                        Convert contract type to upper case before detection
+                        Correct brand new counter index bug
+                        Complete rewrite of calendar management
+                        Handle calendar for TEMPO and EJP in historic mode
+                        First step of generic TEMPO contract detection
+                        Avoid NTARF and STGE to detect period as they as out of synchro very often                          
+    07/05/2025 - v14.11 Complete rewrite of speed detection
+                        Add period profile
+    10/07/2025 - v15.0  Refactoring based on Tasmota 15
+                        Set hardware fallback to 2 on esp8266 for serial port 
+    22/09/2025 - v15.1  Correct PME/PMI total on period switch
+                        Handle contract change 'on the fly' without reboot
+                        Detect Week-end period as HC
+                        Save data at midnight and on period change (to avoid spikes on reboot)
+                        Rework of ALERT section to separate volt, load and period
+    17/03/2026 - v15.2  Estimate production excess for CACSI contract
+                        Disable baudrate auto-detect, set to 1200 by default (mode Historique)
+    26/06/2026 - v15.5  Flush reception buffer at start
+    22/10/2026 - v16.1  Disable CACSI in historic triphase mode
+    02/11/2026 - v16.2  Trigger HA contract declaration in case of new period detection
+                        No speed change when new contract detected
+                        Switch power delta detection from active to apparent power
+                        Add command energyconfig delta=xxx
 
   Configuration :
       Settings->rf_code[15][8] : connexion speed
@@ -147,15 +151,15 @@
 
 bool TeleinfoEnergyHandleCommand ()
 {
-  bool    serviced = true;
-  bool    to_save  = false;
-  uint8_t result;
-  int     index;
-  long    value;
-  char   *pstr_next, *pstr_key, *pstr_value;
-  char    str_label[32];
-  char    str_item[64];
-  char    str_line[96];
+  bool      serviced = true;
+  bool      to_save  = false;
+  uint8_t   result;
+  int       index;
+  long long value;
+  char     *pstr_next, *pstr_key, *pstr_value;
+  char      str_label[32];
+  char      str_item[64];
+  char      str_line[96];
 
   serviced = (Energy->command_code == CMND_ENERGYCONFIG);
   if (serviced) 
@@ -168,17 +172,18 @@ bool TeleinfoEnergyHandleCommand ()
       AddLog (LOG_LEVEL_INFO, PSTR ("  historique     mode historique (redémarrage)"));
       AddLog (LOG_LEVEL_INFO, PSTR ("  standard       mode standard (redémarrage)"));
       AddLog (LOG_LEVEL_INFO, PSTR ("  speed=%u     vitesse série spécifique (redémarrage)"), teleinfo_config.baudrate);
-      AddLog (LOG_LEVEL_INFO, PSTR ("  detect         detection de la vitesse (redémarrage)"));
+      AddLog (LOG_LEVEL_INFO, PSTR ("  distri=%u       forcer utilisation index distributeur [0/1]"), teleinfo_config.distri);
       AddLog (LOG_LEVEL_INFO, PSTR ("  display=%u      affichage sur page acceuil [0/1]"), teleinfo_config.display);
       AddLog (LOG_LEVEL_INFO, PSTR ("  stats          statistiques de reception"));
       AddLog (LOG_LEVEL_INFO, PSTR ("  calraz         remise a 0 des plages du calendrier"));
       AddLog (LOG_LEVEL_INFO, PSTR ("  calhexa=%u      format plages horaires Linky [0:decimal/1:hexa]"), teleinfo_config.cal_hexa);
       AddLog (LOG_LEVEL_INFO, PSTR ("  error=%u        affichage compteurs d'erreurs [0/1]"), teleinfo_config.error);
       AddLog (LOG_LEVEL_INFO, PSTR ("  percent=%u    pourcentage acceptable du contrat (%%)"), teleinfo_config.percent);
-      AddLog (LOG_LEVEL_INFO, PSTR ("  cosphi=%u      nombre de mesures pour moyennage cosphi (%u..%u)"), teleinfo_config.cosphi_sample, TIC_COSPHI_SAMPLE_MIN, TIC_COSPHI_SAMPLE_MAX);
+      AddLog (LOG_LEVEL_INFO, PSTR ("  cosphi=%u       nombre de mesures pour moyennage cosphi (%u..%u)"), teleinfo_config.cosphi_sample, TIC_COSPHI_SAMPLE_MIN, TIC_COSPHI_SAMPLE_MAX);
+      AddLog (LOG_LEVEL_INFO, PSTR ("  delta=%s        delta a appliquer sur le compteur global de conso"), lltoa (teleinfo_conso_wh.delta, str_item, 10));
 
       AddLog (LOG_LEVEL_INFO, PSTR ("Production :"));
-      AddLog (LOG_LEVEL_INFO, PSTR ("  prod=%d        puissance maximum (W)"), teleinfo_config.prod_max);
+      AddLog (LOG_LEVEL_INFO, PSTR ("  prod=%d     puissance maximum (W)"), teleinfo_config.prod_max);
       AddLog (LOG_LEVEL_INFO, PSTR ("  trigger=%d     puissance déclenchant relai de production (W)"), teleinfo_config.prod_trigger);
 
       // publishing policy
@@ -222,8 +227,8 @@ bool TeleinfoEnergyHandleCommand ()
 
         // handle command
         index = GetCommandCode (str_item, sizeof(str_item), pstr_key, kTeleinfoEnergyCommands);
-        if (pstr_value != nullptr) value = atol (pstr_value);
-          else value = LONG_MAX;
+        if (pstr_value != nullptr) value = atoll (pstr_value);
+          else value = LONG_LONG_MAX;
         to_save |= TeleinfoEnergyExecuteCommand (index, value);
       } 
       while (pstr_next != nullptr);
@@ -242,13 +247,17 @@ bool TeleinfoEnergyHandleCommand ()
 // execute one energyconfig command
 //   1st param : command index
 //   2nd param : argument (LONG_MAX if undefined)
-bool TeleinfoEnergyExecuteCommand (const int command, const long value)
+bool TeleinfoEnergyExecuteCommand (const int command, const long long value)
 {
-  bool     status;
-  bool     to_save   = false;
+  bool     value_flag;
+  bool     to_save = false;
   uint8_t  day;
   uint32_t baudrate;
   long     counter;
+  char     str_text[16];
+
+  // set flag if value not null
+  value_flag = (value != 0);
 
   // handle command
   switch (command)
@@ -266,36 +275,26 @@ bool TeleinfoEnergyExecuteCommand (const int command, const long value)
 
     case TIC_CMND_HISTORIQUE:
       to_save = true;
-      TeleinfoContractChange ();
       TeleinfoSetSpeed (1200);
+      TeleinfoContractInit (false);
       break;
 
     case TIC_CMND_STANDARD:
       to_save = true;
-      TeleinfoContractChange ();
       TeleinfoSetSpeed (9600);
+      TeleinfoContractInit (false);
       break;
 
     case TIC_CMND_SPEED:
       to_save = true;
-      TeleinfoContractChange ();
       TeleinfoSetSpeed ((uint16_t)value);
-      break;
-
-    case TIC_CMND_DETECT:
-      to_save = true;
-      baudrate = TeleinfoEnergyDetectBaudRate ();
-      if (teleinfo_config.baudrate != baudrate)
-      {
-        TeleinfoContractChange ();
-        TeleinfoSetSpeed (baudrate);
-      }
+      TeleinfoContractInit (false);
       break;
 
     case TIC_CMND_RESET:
       to_save = true;
-      TeleinfoContractChange ();
       TeleinfoSetSpeed (TIC_DEFAULT_SPEED);
+      TeleinfoContractInit (true);
       break;
 
       case TIC_CMND_NORAW:
@@ -317,9 +316,8 @@ bool TeleinfoEnergyExecuteCommand (const int command, const long value)
       break;
 
     case TIC_CMND_LIVE:
-      status  = (value != 0);
-      to_save = (teleinfo_config.live != status);
-      teleinfo_config.live = status;
+      to_save = (teleinfo_config.live != value_flag);
+      teleinfo_config.live = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: live=%u"), teleinfo_config.live);
       break;
 
@@ -330,8 +328,8 @@ bool TeleinfoEnergyExecuteCommand (const int command, const long value)
       break;
 
     case TIC_CMND_ERROR:
-      to_save = (teleinfo_config.error != (value != 0));
-      if (to_save) teleinfo_config.error = (value != 0);
+      to_save = (teleinfo_config.error != value_flag);
+      if (to_save) teleinfo_config.error = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: error=%u"), teleinfo_config.error);
       break;
 
@@ -342,35 +340,35 @@ bool TeleinfoEnergyExecuteCommand (const int command, const long value)
       break;
 
     case TIC_CMND_CALHEXA:
-      to_save = (teleinfo_config.cal_hexa != (value != 0));
+      to_save = (teleinfo_config.cal_hexa != value_flag);
       if (to_save)
       {
-        teleinfo_config.cal_hexa = (value != 0);
+        teleinfo_config.cal_hexa = value_flag;
         for (day = TIC_DAY_TODAY; day < TIC_DAY_MAX; day ++) TeleinfoCalendarReset (day);
       }
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: calhexa=%u"), teleinfo_config.cal_hexa);
       break;
 
     case TIC_CMND_PERIOD:
-      to_save = (teleinfo_config.led != (value != 0));
-      if (to_save) teleinfo_config.led = (value != 0);
+      to_save = (teleinfo_config.led != value_flag);
+      if (to_save) teleinfo_config.led = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: period=%u"), teleinfo_config.led);
       break;
 
     case TIC_CMND_PROD:
-      to_save =  ((value >= 0) && (value <= UINT16_MAX) && (teleinfo_config.prod_max != value));
-      if (to_save) teleinfo_config.prod_max = value;
+      to_save = ((value >= 0) && (value <= UINT16_MAX) && (teleinfo_config.prod_max != (long)value));
+      if (to_save) teleinfo_config.prod_max = (long)value;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: prod=%d"), teleinfo_config.prod_max);
       break;
 
     case TIC_CMND_TRIGGER:
-      to_save =  ((value >= 0) && (value <= 12750) && (teleinfo_config.prod_trigger != value));
-      if (to_save) teleinfo_config.prod_trigger = value;
+      to_save = ((value >= 0) && (value <= 12750) && (teleinfo_config.prod_trigger != (long)value));
+      if (to_save) teleinfo_config.prod_trigger = (long)value;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: trigger=%d"), teleinfo_config.prod_trigger);
       break;
 
     case TIC_CMND_BRIGHT:
-      to_save = ((value <= 100) && ((long)teleinfo_config.brightness != value));
+      to_save = ((value <= 100) && (teleinfo_config.brightness != (uint8_t)value));
       if (to_save) teleinfo_config.brightness = (uint8_t)value;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: bright=%u"), teleinfo_config.brightness);
       break;
@@ -382,34 +380,42 @@ bool TeleinfoEnergyExecuteCommand (const int command, const long value)
       break;
 
     case TIC_CMND_METER:
-      status = (value != 0);
-      to_save = (teleinfo_config.meter != status);
-      teleinfo_config.meter = status;
+      to_save = (teleinfo_config.meter != value_flag);
+      teleinfo_config.meter = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: meter=%u"), teleinfo_config.meter);
       break;
 
     case TIC_CMND_CALENDAR:
-      status = (value != 0);
-      to_save = (teleinfo_config.calendar != status);
-      teleinfo_config.calendar = status;
+      to_save = (teleinfo_config.calendar != value_flag);
+      teleinfo_config.calendar = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: calendar=%u"), teleinfo_config.calendar);
       break;
 
     case TIC_CMND_RELAY:
-      status = (value != 0);
-      to_save = (teleinfo_config.relay != status);
-      teleinfo_config.relay = status;
+      to_save = (teleinfo_config.relay != value_flag);
+      teleinfo_config.relay = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: relay=%u"), teleinfo_config.relay);
       break;
 
     case TIC_CMND_DISPLAY:
-      status = (value != 0);
-      to_save = (teleinfo_config.display != status);
-      teleinfo_config.display = status;
+      to_save = (teleinfo_config.display != value_flag);
+      teleinfo_config.display = value_flag;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: display=%u"), teleinfo_config.display);
       break;
 
-      case TIC_CMND_COSPHI:
+    case TIC_CMND_DISTRI:
+      to_save = (teleinfo_config.distri != value_flag);
+      teleinfo_config.distri = value_flag;
+      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: distri=%u"), teleinfo_config.distri);
+      break;
+
+    case TIC_CMND_DELTA:
+      to_save = (teleinfo_conso_wh.delta != value);
+      teleinfo_conso_wh.delta = value;
+      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: delta=%s"), lltoa (teleinfo_conso_wh.delta, str_text, 10));
+      break;
+
+    case TIC_CMND_COSPHI:
       to_save = ((value >= TIC_COSPHI_SAMPLE_MIN) && (value <= TIC_COSPHI_SAMPLE_MAX) && (teleinfo_config.cosphi_sample != (uint8_t)value));
       if (to_save) teleinfo_config.cosphi_sample = (uint8_t)value;
       AddLog (LOG_LEVEL_INFO, PSTR ("TIC: cosphi=%u"), teleinfo_config.cosphi_sample);
@@ -484,14 +490,14 @@ void TeleinfoEnergySerialStart ()
 //      teleinfo_serial->setRxBufferSize (TIC_RX_BUFFER);
 
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR("TIC: Serial UART %d démarré à %ubps (buffer %u)"), teleinfo_serial->getUart (), baudrate, teleinfo_serial->getRxBufferSize ());
+      AddLog (LOG_LEVEL_INFO, PSTR("TIC: UART %d démarré à %ubps (buffer %u)"), teleinfo_serial->getUart (), baudrate, teleinfo_serial->getRxBufferSize ());
 
 #else       // ESP8266
     // claim hardware serial port
     if (teleinfo_serial->hardwareSerial ()) ClaimSerial();
 
     // log
-    AddLog (LOG_LEVEL_INFO, PSTR("TIC: Serial démarré à %ubps (buffer %d)"), baudrate, teleinfo_serial->getRxBufferSize ());
+    AddLog (LOG_LEVEL_INFO, PSTR("TIC: Interface série démarrée à %ubps (buffer %d)"), baudrate, teleinfo_serial->getRxBufferSize ());
 #endif      // ESP32 & ESP8266
 
     // flush serial data
@@ -506,7 +512,7 @@ void TeleinfoEnergySerialStart ()
   else teleinfo_meter.serial = TIC_SERIAL_FAILED;
 
   // log serial port init failure
-  if (!is_ready) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Serial port init failed"));
+  if (!is_ready) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Erreur d'initialisation série"));
 }
 
 uint32_t TeleinfoEnergyDetectBaudRate ()
@@ -584,8 +590,8 @@ uint32_t TeleinfoEnergyDetectBaudRate ()
     else baudrate = 1200;
 
   // log
-  if (ts_mini == 0) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: No data received, keeping %u bauds"), baudrate);
-    else AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Speed detected at %u bauds (%u µs)"), baudrate, (uint32_t)ts_mini);
+  if (ts_mini == 0) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Aucune réception, %u bauds conservé"), baudrate);
+    else AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Vitesse détectée à %u bauds (%u µs)"), baudrate, (uint32_t)ts_mini);
 
   return baudrate;
 }
@@ -737,7 +743,7 @@ char TeleinfoEnergyCalculateChecksum (const char* pstr_line, char* pstr_etiquett
   {
     line_checksum = 0;
     teleinfo_message.error = true;
-    AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: No data [%s]"), str_line);
+    AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: Aucune donnée [%s]"), str_line);
   }
 
   // extract etiquette
@@ -817,11 +823,11 @@ void TeleinfoEnergyMeterSetModel (const uint8_t mode)
   char str_text[16];
 
   // set mode
-  teleinfo_contract.mode = mode;
+  teleinfo_contract_db.mode = mode;
 
   // set no company and generic model
   teleinfo_meter.company = 0;
-  teleinfo_meter.model   = 100 + teleinfo_contract.mode;
+  teleinfo_meter.model   = 100 + teleinfo_contract_db.mode;
 
   // log
   GetTextIndexed (str_text, sizeof (str_text), mode, kTeleinfoModeName);
@@ -860,28 +866,7 @@ void TeleinfoEnergyMeterSetModel (const char* pstr_serial)
 
   // log model
   TeleinfoEnergyMeterGetModel (str_text, sizeof (str_text), nullptr, 0);
-  AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Modele %s"), str_text);
-}
-
-void TeleinfoEnergyConsoReset ()
-{
-  uint8_t index;
-
-  teleinfo_conso_wh.today     = 0;
-  teleinfo_conso_wh.yesterday = 0;
-  teleinfo_conso_wh.midnight  = 0;
-  teleinfo_conso_wh.total     = 0;
-  for (index = 0; index < TIC_PERIOD_MAX; index ++) teleinfo_conso_wh.index[index] = 0;
-}
-
-void TeleinfoEnergyProdReset ()
-{
-  uint8_t index;
-
-  teleinfo_prod_wh.today     = 0;
-  teleinfo_prod_wh.yesterday = 0;
-  teleinfo_prod_wh.midnight  = 0;
-  teleinfo_prod_wh.total     = 0;
+  AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Modèle %s"), str_text);
 }
 
 void TeleinfoEnergyMessageReset ()
@@ -934,7 +919,8 @@ void TeleinfoEnergyConsoGlobalCounterUpdate ()
   long long total;
 
   // calculate new global counter
-  total = 0;
+//  total = 0;
+  total = teleinfo_conso_wh.delta;
   for (index = 0; index < teleinfo_contract_db.period_qty; index ++) total += teleinfo_conso_wh.index[index];
 
   // if total not defined, update total
@@ -952,7 +938,7 @@ void TeleinfoEnergyConsoGlobalCounterUpdate ()
     teleinfo_conso.delta_mvah = 0;
 
     // log
-    AddLog (LOG_LEVEL_INFO, PSTR ("TIC: compteur global anormal, reset"));
+    AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Total anormal, remise à zéro"));
   }
 
   // else update counters
@@ -1106,7 +1092,7 @@ void TeleinfoenergyCurrentUpdate (const char* pstr_value, const uint8_t phase)
   // check parameter
   if (pstr_value == nullptr) return;
   if (phase >= TIC_PHASE_MAX) return;
-  
+
   // remove A unit
   strlcpy (str_text, pstr_value, sizeof (str_text));
   pstr_token = strchr (str_text, 'A');
@@ -1303,7 +1289,7 @@ void TeleinfoTimestampFromDate (const char* pstr_donnee)
 
     // allow next NTP update and log
     Rtc.user_time_entry = false;
-    AddLog (LOG_LEVEL_INFO, PSTR ("RTC: Date set from meter (%u/%02u/%02u %02u:%02u:%02u)"), tm_meter.year + 1970, tm_meter.month, tm_meter.day_of_month, tm_meter.hour, tm_meter.minute, tm_meter.second);
+    AddLog (LOG_LEVEL_INFO, PSTR ("RTC: Date définie depuis compteur (%u/%02u/%02u %02u:%02u:%02u)"), tm_meter.year + 1970, tm_meter.month, tm_meter.day_of_month, tm_meter.hour, tm_meter.minute, tm_meter.second);
   }
 }
 
@@ -1357,317 +1343,6 @@ void TeleinfoSetSpeed (const uint32_t baudrate)
   SettingsSave (0);
 }
 
-// handle contract change
-void TeleinfoContractChange ()
-{
-  // reset contract data
-  TeleinfoContractInit ();
-
-  // reset graph data
-#ifdef USE_TELEINFO_GRAPH
-  TeleinfoGraphDataInit ();
-#endif    // USE_TELEINFO_GRAPH
-
-// log
-  AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Type de contrat réinitialisé"));
-}
-
-// init contract management data
-void TeleinfoContractInit ()
-{
-  uint8_t index;
-
-  // init contract periods base
-  teleinfo_sleep.day              = 0;
-  teleinfo_sleep.nb_change        = 0;
-
-  // contract main data
-  teleinfo_contract.changed = false;                   // flag to indicate that contract has changed
-  teleinfo_contract.unit    = TIC_UNIT_NONE;           // default contract unit
-  teleinfo_contract.mode    = TIC_MODE_UNKNOWN;        // meter mode (historic, standard)
-  teleinfo_contract.period  = UINT8_MAX;               // current period index
-  teleinfo_contract.phase   = 1;                       // number of phases
-  teleinfo_contract.isousc  = 0;                       // contract max current per phase
-  teleinfo_contract.ssousc  = 0;                       // contract max power per phase
-  strcpy_P (teleinfo_contract.str_period, PSTR (""));
-
-
-  teleinfo_contract_db.type       = UINT8_MAX;
-  teleinfo_contract_db.period_qty = 0;
-  strcpy_P (teleinfo_contract_db.str_code, PSTR (""));
-  for (index = 0; index < TIC_PERIOD_MAX; index ++)
-  {
-    teleinfo_contract_db.arr_period[index].valid = false;
-    teleinfo_contract_db.arr_period[index].level = TIC_LEVEL_NONE;
-    teleinfo_contract_db.arr_period[index].hchp  = 1;
-    strcpy_P (teleinfo_contract_db.arr_period[index].str_code,  PSTR (""));
-    strcpy_P (teleinfo_contract_db.arr_period[index].str_label, PSTR (""));
-  }
-
-  // init calendar days
-  for (index = 0; index < TIC_DAY_MAX; index ++) TeleinfoCalendarReset (index);
-
-  // init conso data and indexes
-  teleinfo_conso.enabled = false;
-  TeleinfoEnergyConsoReset ();
-
-  // init prod data
-  teleinfo_prod.enabled = false;
-  teleinfo_prod.cacsi   = false;
-  TeleinfoEnergyProdReset ();
-}
-
-// handle contract data update
-bool TeleinfoContractUpdate ()
-{
-  bool result = true;
-  int  index;
-  char str_text[64];
-
-  // if message contract code not defined, ignore
-  if (strlen (teleinfo_message.str_contract) == 0) return false;
-
-  // detect Historique Tempo (BBRx) and remove last char which is dynamic
-  if ((strlen (teleinfo_message.str_contract) == 4) && (strstr_P (teleinfo_message.str_contract, PSTR ("BBR")) != nullptr)) teleinfo_message.str_contract[3] = 0;
-
-  // if contract code and message contract identical
-  if (strcmp (teleinfo_contract_db.str_code, teleinfo_message.str_contract) == 0)
-  {
-    // reset contract change counter
-    teleinfo_sleep.nb_change = 0;
-
-    // update index (in case of new known contracts)
-    index = GetCommandCode (str_text, sizeof (str_text), teleinfo_message.str_contract, kTicContractCode);
-    if (index == -1) teleinfo_contract_db.type = TIC_C_UNKNOWN;
-      else teleinfo_contract_db.type = (uint8_t)index;
-  }
-
-  // if contract code defined and different than message contract, contract has changed
-  else if (strlen (teleinfo_contract_db.str_code) > 0)
-  {
-    teleinfo_sleep.nb_change ++;
-    result = false;
-  }
-
-  // else look for new contract
-  else
-  {
-    // look for known contract
-    index = GetCommandCode (str_text, sizeof (str_text), teleinfo_message.str_contract, kTicContractCode);
-    if (index == -1) index = TIC_C_UNKNOWN;
-    
-    // set contract index and code
-    strlcpy (teleinfo_contract_db.str_code, teleinfo_message.str_contract, sizeof (teleinfo_contract_db.str_code));
-    teleinfo_contract_db.type = (uint8_t)index;
-
-    // init current period
-    teleinfo_contract.period = UINT8_MAX;
-    strcpy_P (teleinfo_contract.str_period, PSTR (""));
-
-    // load contract periods
-    teleinfo_contract_db.period_qty = max (teleinfo_contract_db.period_qty, TeleinfoContractString2Period (arr_kTicPeriod[index]));
-
-    // save data of new contract
-    TeleinfoDriverSaveData ();
-
-    // log
-    AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Nouveau contrat %s, %d périodes connues"), teleinfo_contract_db.str_code, teleinfo_contract_db.period_qty);
-  }
-
-  // if needed, detect contract unit
-  if ((teleinfo_contract.unit == TIC_UNIT_NONE) && (teleinfo_contract.mode != TIC_MODE_UNKNOWN))
-  {
-    // detect if contract unit is in kw
-    if (teleinfo_contract.mode == TIC_MODE_EMERAUDE) teleinfo_contract.unit = TIC_UNIT_KW;
-      else if (teleinfo_contract_db.type == TIC_C_PME_TVA5_BASE) teleinfo_contract.unit = TIC_UNIT_KW;
-      else if (teleinfo_contract_db.type == TIC_C_PME_TVA8_BASE) teleinfo_contract.unit = TIC_UNIT_KW;
-      else teleinfo_contract.unit = TIC_UNIT_KVA;
-
-    // set contract unit
-    if (teleinfo_contract.unit == TIC_UNIT_KW) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Contrat en kW"));
-      else AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Contrat en kVA"));
-  }
-
-  return result;
-}
-
-// detect HC or HP from period code
-uint8_t TeleinfoContractDetectPeriodHcHp (const char* pstr_name)
-{
-  uint8_t hchp = 1;
-
-  // detect HC
-  if (strstr_P (pstr_name, PSTR ("HC")) != nullptr) hchp = 0;
-    else if (strstr_P (pstr_name, PSTR ("CREUSE"))   != nullptr) hchp = 0;
-
-  return hchp;
-}
-
-uint8_t TeleinfoContractDetectPeriodLevel (const char* pstr_name)
-{
-  uint8_t level = TIC_LEVEL_BLUE;       // by default, blue period
-
-  if (strstr_P (pstr_name, PSTR ("NORMAL"))          != nullptr) level = TIC_LEVEL_BLUE;
-    else if (strstr_P (pstr_name, PSTR ("BLEU"))     != nullptr) level = TIC_LEVEL_BLUE;
-    else if (strstr_P (pstr_name, PSTR ("BLAN"))     != nullptr) level = TIC_LEVEL_WHITE;
-    else if (strstr_P (pstr_name, PSTR ("ROUG"))     != nullptr) level = TIC_LEVEL_RED;
-    else if (strstr_P (pstr_name, PSTR ("JB"))       != nullptr) level = TIC_LEVEL_BLUE;
-    else if (strstr_P (pstr_name, PSTR ("JW"))       != nullptr) level = TIC_LEVEL_WHITE;
-    else if (strstr_P (pstr_name, PSTR ("JR"))       != nullptr) level = TIC_LEVEL_RED;
-    else if (strstr_P (pstr_name, PSTR ("PM"))       != nullptr) level = TIC_LEVEL_RED;
-    else if (strstr_P (pstr_name, PSTR ("POINTE"))   != nullptr) level = TIC_LEVEL_RED;
-    else if (strstr_P (pstr_name, PSTR ("WEEK-END")) != nullptr) level = TIC_LEVEL_BLUE;
-    else if (strstr_P (pstr_name, PSTR ("WEEKEND"))  != nullptr) level = TIC_LEVEL_BLUE;
-    else if (strcmp_P (pstr_name, PSTR ("P"))        == 0      ) level = TIC_LEVEL_RED;
-
-  return level;
-}
-
-// update contract period
-void TeleinfoContractUpdatePeriod ()
-{
-  bool    new_period = false;
-  uint8_t index, period, hchp, level;
-
-  // if message period is undefined, ignore
-  if (strlen (teleinfo_message.str_period) == 0) return;
-
-  // look for period index in period code list
-  period = UINT8_MAX;
-  for (index = 0; index < TIC_PERIOD_MAX; index ++)
-    if (strcmp (teleinfo_contract_db.arr_period[index].str_code, teleinfo_message.str_period) == 0) period = index;
-
-  // if period unknown, try to detect period specs
-  if (period == UINT8_MAX) 
-  {
-    // detect period specs
-    level = TeleinfoContractDetectPeriodLevel (teleinfo_message.str_period);
-    hchp  = TeleinfoContractDetectPeriodHcHp  (teleinfo_message.str_period);
-
-    // if dealing with generic TEMPO contract, set period according to standard Tempo periods
-    if ((teleinfo_contract_db.type == TIC_C_STD_TEMPO) && (level > TIC_LEVEL_NONE)) period = 2 * level - 2 + hchp;
-
-    // if period not detected, set to messsage period
-    if (period == UINT8_MAX) period = teleinfo_message.period;
-
-    AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Période %s, index %u, valid %u"), teleinfo_message.str_period, teleinfo_message.period, teleinfo_contract_db.arr_period[period].valid);
-
-    // if perido is valid
-    if ((period < TIC_PERIOD_MAX) && !teleinfo_contract_db.arr_period[period].valid)
-    {
-      // new period detected
-      new_period = true;
-
-      // update contract code and label
-      strlcpy (teleinfo_contract_db.arr_period[period].str_code, teleinfo_message.str_period, TIC_PERIOD_CODE_SIZE);
-      strlcpy (teleinfo_contract_db.arr_period[period].str_label, teleinfo_message.str_period, TIC_PERIOD_LABEL_SIZE);
-
-      // update contract validity, period level, hchp and period quantity
-      teleinfo_contract_db.arr_period[period].valid = true;
-      teleinfo_contract_db.arr_period[period].level = level;
-      teleinfo_contract_db.arr_period[period].hchp  = hchp;
-      teleinfo_contract_db.period_qty = max (teleinfo_contract_db.period_qty, (uint8_t)(period + 1));
-
-      // publish updated calendar
-      if (teleinfo_config.calendar) teleinfo_meter.json.data = true;
-
-      // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Nouvelle période %s (index %u, level %u, hchp %u), %u périodes connues"), teleinfo_message.str_period, period + 1, level, hchp, teleinfo_contract_db.period_qty);
-    }
-  }
-
-  // if still no period index, ignore
-  if ((period < TIC_PERIOD_MAX) && (teleinfo_contract.period != period))
-  {
-    // new period detected
-    new_period = true;
-
-    // update today's slot
-    TeleinfoCalendarSetDailyCalendar (TIC_DAY_TODAY, period);
-
-    // update contract current period
-    teleinfo_contract.period = period;
-    strcpy (teleinfo_contract.str_period, teleinfo_message.str_period);
-
-    // log period change
-    AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Changement de période %s (index %u, level %u, hchp %u)"), teleinfo_contract_db.arr_period[period].str_label, period + 1, teleinfo_contract_db.arr_period[period].level, teleinfo_contract_db.arr_period[period].hchp);
-  }
-
-  // if new period, save data
-  if (new_period)  TeleinfoDriverSaveData ();
-}
-
-// update periods from a description string (return index of period starting from 1)
-uint8_t TeleinfoContractString2Period (const char *pstr_description)
-{
-  bool    extract;
-  uint8_t index, type, period;
-  char    str_text[TIC_PERIOD_LABEL_SIZE];
-
-  // check parameter
-  if (pstr_description == nullptr) return 0;
-  
-  // string analysis
-  index   = 0;
-  period  = 0;
-  extract = true;
-  while (extract)
-  {
-    // extract data
-    type = index % 5;
-    GetTextIndexed (str_text, sizeof (str_text), index, pstr_description);
-    extract = ((period < TIC_PERIOD_MAX) && (strlen (str_text) > 0));
-
-    // extract data
-    if (extract) switch (type)
-    {
-      case 0:   // period
-        period = (uint8_t)atoi (str_text) - 1;  
-        break;          
-      case 1:   // level
-        teleinfo_contract_db.arr_period[period].level = (uint8_t)atoi (str_text); 
-        break;          
-      case 2:   // hc/hp
-        teleinfo_contract_db.arr_period[period].hchp  = (uint8_t)atoi (str_text);
-        break; 
-      case 3:   // code
-        strlcpy (teleinfo_contract_db.arr_period[period].str_code, str_text, TIC_PERIOD_CODE_SIZE);
-        teleinfo_contract_db.arr_period[period].valid = true;
-        break;     
-      case 4:   // label
-        strlcpy (teleinfo_contract_db.arr_period[period].str_label, str_text, TIC_PERIOD_LABEL_SIZE); 
-        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Periode %u = code %s, level %u, hchp %u"), period + 1, teleinfo_contract_db.arr_period[period].str_code, teleinfo_contract_db.arr_period[period].level, teleinfo_contract_db.arr_period[period].hchp);
-        break;
-    }
-
-    // increment
-    index++;
-  }
-
-  // return last period index (starting from 1)
-  if (period < TIC_PERIOD_MAX) period++;
-    else period = 0;
-
-
-  return period;
-}
-
-bool TeleinfoContractPeriod2String (char *pstr_description, const size_t size_description, const uint8_t period)
-{
-  bool result = true;
-  char str_value[16];
-
-  // check parameter
-  if (pstr_description == nullptr) result = false;
-  else if (period >= TIC_PERIOD_MAX) result = false;
-  else if (!teleinfo_contract_db.arr_period[period].valid) result = false;
-  
-  // generate period description string
-  lltoa (teleinfo_conso_wh.index[period], str_value, 10);
-  if (result) snprintf_P (pstr_description, size_description, PSTR ("%u|%u|%u|%s|%s|%s"), period + 1, teleinfo_contract_db.arr_period[period].level, teleinfo_contract_db.arr_period[period].hchp, teleinfo_contract_db.arr_period[period].str_code, teleinfo_contract_db.arr_period[period].str_label, str_value);
-
-  return result;
-}
 
 // set contract max power par phase
 void TeleinfoContractPowerUpdate (const char *pstr_donnee)
@@ -1700,97 +1375,6 @@ void TeleinfoContractPowerUpdate (const char *pstr_donnee)
     // if needed, set max production accordingly
     if (teleinfo_config.prod_max == 0) teleinfo_config.prod_max = teleinfo_contract.ssousc;
   }
-}
-
-// get contract name
-void TeleinfoContractGetName (char* pstr_name, size_t size_name)
-{
-  // check parameter
-  if (pstr_name == nullptr) return;
-  if (size_name == 0) return;
-
-  // get contract name
-  if ((teleinfo_contract_db.type == TIC_C_UNKNOWN) || (teleinfo_contract_db.type == UINT8_MAX)) strlcpy (pstr_name, teleinfo_contract_db.str_code, size_name);
-    else GetTextIndexed (pstr_name, size_name, teleinfo_contract_db.type, kTicContractName);
-}
-
-// get period profile
-void TeleinfoContractGetPeriodProfile (char* pstr_profile, size_t size_profile) { TeleinfoContractGetPeriodProfile (pstr_profile, size_profile, teleinfo_contract.period); }
-void TeleinfoContractGetPeriodProfile (char* pstr_profile, size_t size_profile, const uint8_t period)
-{
-  char str_level[4];
-
-  // check parameter
-  if (pstr_profile == nullptr) return;
-  if (size_profile < 6) return;
-  if (period >= TIC_PERIOD_MAX) return;
-
-  // look for period code according to contract
-  if (teleinfo_contract_db.period_qty < period + 1) GetTextIndexed (pstr_profile, sizeof (pstr_profile), TIC_LEVEL_NONE, kTeleinfoLevelShort);
-    else if (!teleinfo_contract_db.arr_period[period].valid) GetTextIndexed (pstr_profile, sizeof (pstr_profile), TIC_LEVEL_NONE, kTeleinfoLevelShort);
-    else 
-    {
-      GetTextIndexed (pstr_profile, sizeof (pstr_profile), teleinfo_contract_db.arr_period[period].hchp, kTeleinfoHourShort);
-      GetTextIndexed (str_level, sizeof (str_level), teleinfo_contract_db.arr_period[period].level, kTeleinfoLevelShort);
-      strcat (pstr_profile, str_level);
-    }
-}
-
-// get period code
-void TeleinfoContractGetPeriodCode (char* pstr_code, size_t size_code) { TeleinfoContractGetPeriodCode (pstr_code, size_code, teleinfo_contract.period); }
-void TeleinfoContractGetPeriodCode (char* pstr_code, size_t size_code, const uint8_t period)
-{
-  // check parameter
-  if (pstr_code == nullptr) return;
-  if (size_code == 0) return;
-  if (period >= TIC_PERIOD_MAX) return;
-
-  // look for period code according to contract
-  if (teleinfo_contract_db.period_qty < period + 1) pstr_code[0] = 0;
-    else if (!teleinfo_contract_db.arr_period[period].valid) sprintf_P (pstr_code, PSTR ("PERIOD%u"), period + 1);
-    else strlcpy (pstr_code, teleinfo_contract_db.arr_period[period].str_code, size_code);
-}
-
-// get period name
-void TeleinfoContractGetPeriodLabel (char* pstr_name, const size_t size_name) { TeleinfoContractGetPeriodLabel (pstr_name, size_name, teleinfo_contract.period); }
-void TeleinfoContractGetPeriodLabel (char* pstr_name, const size_t size_name, const uint8_t period)
-{
-  // check parameter
-  if (pstr_name == nullptr) return;
-  if (size_name == 0) return;
-  if (period >= TIC_PERIOD_MAX) return;
-
-  // look for period label according to contract
-    if (!teleinfo_contract_db.arr_period[period].valid) sprintf_P (pstr_name, PSTR ("Période %u"), period + 1);
-    else strlcpy (pstr_name, teleinfo_contract_db.arr_period[period].str_label, size_name);
-}
-
-// get period level
-uint8_t TeleinfoContractGetPeriodLevel () { return TeleinfoContractGetPeriodLevel (teleinfo_contract.period); }
-uint8_t TeleinfoContractGetPeriodLevel (const uint8_t period)
-{
-  uint8_t value;
-
-  if (period >= TIC_PERIOD_MAX) value = TIC_LEVEL_NONE;
-    else if (teleinfo_contract_db.period_qty < period + 1) value = TIC_LEVEL_NONE;
-    else if (!teleinfo_contract_db.arr_period[period].valid) value = TIC_LEVEL_NONE;
-    else value = teleinfo_contract_db.arr_period[period].level;
-
-  return value;
-}
-
-// get period HP status
-uint8_t TeleinfoContractGetPeriodHP () { return TeleinfoContractGetPeriodHP (teleinfo_contract.period); }
-uint8_t TeleinfoContractGetPeriodHP (const uint8_t period)
-{
-  uint8_t value;
-
-  if (period >= TIC_PERIOD_MAX) value = TIC_HOUR_HP;
-    else if (teleinfo_contract_db.period_qty < period + 1) value = TIC_HOUR_HP;
-    else if (!teleinfo_contract_db.arr_period[period].valid) value = TIC_HOUR_HP;
-    else value = teleinfo_contract_db.arr_period[period].hchp;
-
-  return value;
 }
 
 /*********************************************\
@@ -1895,7 +1479,7 @@ void TeleinfoConsoCalculateActivePower_VA_Wh ()
   for (phase = 0; phase < teleinfo_contract.phase; phase++) current += teleinfo_conso.phase[phase].current;
 
   // check if sinsts per phase should be used (+/- 5VA difference with PAPP)
-  if (!teleinfo_meter.use_sinsts && (teleinfo_contract.mode == TIC_MODE_STANDARD) && (teleinfo_conso.papp > 5))
+  if (!teleinfo_meter.use_sinsts && (teleinfo_contract_db.mode == TIC_MODE_STANDARD) && (teleinfo_conso.papp > 5))
   {
     sinsts = 0;
     for (phase = 0; phase < teleinfo_contract.phase; phase++) sinsts += teleinfo_conso.phase[phase].sinsts;
@@ -1982,7 +1566,7 @@ void TeleinfoConsoCalculateApparentandActivePower_VAh_Wh ()
       {
         teleinfo_conso.papp_prev  = LONG_MAX;
         teleinfo_conso.papp_stamp = LONG_MAX;
-        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Counter rollback [VAh], start from %d"), teleinfo_conso.papp_now);
+        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Rollback compteur [VAh], débute à %d"), teleinfo_conso.papp_now);
       }
     }
 
@@ -1997,7 +1581,7 @@ void TeleinfoConsoCalculateApparentandActivePower_VAh_Wh ()
       {
         teleinfo_conso.pact_prev  = LONG_MAX;
         teleinfo_conso.pact_stamp = LONG_MAX;
-        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Counter rollback [Wh], start from %d"), teleinfo_conso.pact_now);
+        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Rollback compteur [Wh], débute à %d"), teleinfo_conso.pact_now);
       }
     }
 
@@ -2075,7 +1659,7 @@ void TeleinfoConsoCalculateApparentandActivePower_VAh_Varh ()
       {
         teleinfo_conso.pact_prev  = LONG_MAX;
         teleinfo_conso.pact_stamp = LONG_MAX;
-        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Counter rollback [Wh], start from %d"), teleinfo_conso.pact_now);
+        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Rollback compteur [Wh], débute à %d"), teleinfo_conso.pact_now);
       }
     }
 
@@ -2090,7 +1674,7 @@ void TeleinfoConsoCalculateApparentandActivePower_VAh_Varh ()
       {
         teleinfo_conso.preact_prev  = LONG_MAX;
         teleinfo_conso.preact_stamp = LONG_MAX;
-        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Counter rollback [varh], start from %d"), teleinfo_conso.preact_now);
+        AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Rollback compteur [varh], débute à %d"), teleinfo_conso.preact_now);
       }
     }
 
@@ -2157,6 +1741,9 @@ void TeleinfoConsoDetectCacsiProduction ()
 
   // if production mode declared, ignore
   if (teleinfo_prod.enabled) return;
+
+  // if triphase in historic mode, ignore
+  if ((teleinfo_contract_db.mode == TIC_MODE_HISTORIC) && (teleinfo_contract.phase > 1)) return;
 
   // loop thru phase to detect CACSI mode : if no power and current, we are in CACSI mode
   prod_papp = 0;
@@ -2262,7 +1849,7 @@ void TeleinfoReceptionMessageReset ()
   strcpy (teleinfo_message.str_line, PSTR (""));
 
   // log and increment reset counter
-  AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: Message reset"));
+  AddLog (LOG_LEVEL_DEBUG, PSTR ("TIC: Reset message"));
   teleinfo_meter.nb_reset++;
 }
 
@@ -2287,9 +1874,9 @@ void TeleinfoReceptionMessageStart ()
   TeleinfoMessagePointeReset ();
 
   // init contract data
-  teleinfo_message.period = UINT8_MAX;
-  strcpy_P (teleinfo_message.str_period, PSTR(""));
-  strlcpy (teleinfo_message.str_contract, teleinfo_contract_db.str_code, sizeof (teleinfo_message.str_contract));
+  teleinfo_message.period          = UINT8_MAX;
+  teleinfo_message.str_period[0]   = 0;
+  teleinfo_message.str_contract[0] = 0;
 
   // reset voltage flags
   for (index = 0; index < teleinfo_contract.phase; index ++) teleinfo_conso.phase[index].volt_set = false;
@@ -2310,7 +1897,14 @@ void TeleinfoReceptionMessageStop ()
   timestamp = millis ();
 
   // handle contract type and period update
-  if (TeleinfoContractUpdate ()) TeleinfoContractUpdatePeriod ();
+  if (TeleinfoContractUpdate ())
+  {
+    // if handling distributor indexes, no valid period
+    if (teleinfo_config.distri) teleinfo_contract.period = UINT8_MAX;
+
+    // else, if new period detected, save data
+    else if (TeleinfoContractPeriodUpdate ()) TeleinfoDriverSaveData ();
+  }
 
   // if needed, apply message index according to new period
   if (teleinfo_message.str_total[0] != 0) TeleinfoEnergyConsoIndexCounterUpdate (teleinfo_message.str_total, teleinfo_contract.period);
@@ -2350,9 +1944,6 @@ void TeleinfoReceptionMessageStop ()
   TeleinfoEnergyMessageSaveLast ();
   TeleinfoEnergyMessageReset ();
 
-  // save max number of lines
-//  teleinfo_message.index_max = max (teleinfo_message.index_last, teleinfo_message.index_max);
-
   // reset line and total
   strcpy_P (teleinfo_message.str_line,  PSTR(""));
   strcpy_P (teleinfo_message.str_total, PSTR(""));
@@ -2373,7 +1964,7 @@ void TeleinfoReceptionMessageStop ()
   //     calculate conso active power 
   //     according to detected method
   // -------------------------------------
-  switch (teleinfo_contract.mode) 
+  switch (teleinfo_contract_db.mode) 
   {
     // Historique & Standard : use instant apparent power and active power counter, timestamp from frame reception
     // ------------------------------------------------------------------------------------------------
@@ -2441,17 +2032,17 @@ void TeleinfoReceptionMessageStop ()
 
       // conso : detect % power change thru phases (works with increase and decrease)
       for (phase = 0; phase < teleinfo_contract.phase; phase++) 
-        if (abs (teleinfo_conso.phase[phase].pact_last - teleinfo_conso.phase[phase].pact) >= value) delta_va = true;
+        if (abs (teleinfo_conso.phase[phase].papp_last - teleinfo_conso.phase[phase].papp) >= value) delta_va = true;
 
       // prod : detect % power change (works with increase and decrease)
-      if (abs (teleinfo_prod.pact_last - teleinfo_prod.pact) >= value) delta_va = true;
+      if (abs (teleinfo_prod.papp_last - teleinfo_prod.papp) >= value) delta_va = true;
 
       // if energy has changed more than the trigger
       if (delta_va)
       {
         // update phases reference
-        for (phase = 0; phase < teleinfo_contract.phase; phase++) teleinfo_conso.phase[phase].pact_last = teleinfo_conso.phase[phase].pact;
-        teleinfo_prod.pact_last = teleinfo_prod.pact;
+        for (phase = 0; phase < teleinfo_contract.phase; phase++) teleinfo_conso.phase[phase].papp_last = teleinfo_conso.phase[phase].papp;
+        teleinfo_prod.papp_last = teleinfo_prod.papp;
 
         // if deepsleep not enabled, ask for data publication
         if (Settings->deepsleep == 0) teleinfo_meter.json.data = true;
@@ -2527,10 +2118,10 @@ void TeleinfoReceptionLineStop ()
   if (checksum != 0)
   {
     // select etiquette list according to contract
-    if (teleinfo_contract.mode < TIC_MODE_MAX)
+    if (teleinfo_contract_db.mode < TIC_MODE_MAX)
     {
-      index = GetCommandCode (str_text, sizeof (str_text), str_etiquette, arr_kTicEtiquette[teleinfo_contract.mode]);
-      if (index != -1) index += arrTicEtiquetteDelta[teleinfo_contract.mode];
+      index = GetCommandCode (str_text, sizeof (str_text), str_etiquette, arr_kTicEtiquette[teleinfo_contract_db.mode]);
+      if (index != -1) index += arrTicEtiquetteDelta[teleinfo_contract_db.mode];
     }
 
     // update data according to etiquette
@@ -2587,8 +2178,7 @@ void TeleinfoReceptionLineStop ()
 
       case TIC_HIS_OPTARIF:
         // handle specificity of Historique Tempo where last char is dynamic (BBRx)
-        strlcpy (teleinfo_message.str_contract, str_donnee, 4);
-        if (strcmp_P (teleinfo_message.str_contract, PSTR ("BBR")) != 0) strlcpy (teleinfo_message.str_contract, str_donnee, sizeof (teleinfo_message.str_contract));
+        strlcpy (teleinfo_message.str_contract, str_donnee, sizeof (teleinfo_message.str_contract));
 
         // set date according to RTC time as there is no timestamp in historic mode
         if (RtcTime.valid) TeleinfoCalendarSetDate (RtcTime.year % 100, RtcTime.month, RtcTime.day_of_month, RtcTime.hour, RtcTime.minute);
@@ -2645,7 +2235,7 @@ void TeleinfoReceptionLineStop ()
       //   Power
       // ---------
 
-      // instant apparent power, 
+      // instant apparent power
       case TIC_HIS_PAPP:
       case TIC_STD_SINSTS:
         TeleinfoEnergyConsoApparentPowerUpdate (str_donnee);
@@ -2663,7 +2253,7 @@ void TeleinfoReceptionLineStop ()
         TeleinfoEnergyConsoApparentPowerUpdate (str_donnee, 2);
         break;
 
-      // if in prod mode, instant apparent power, 
+      // if in prod mode, instant apparent power
       case TIC_STD_SINSTI:
         TeleinfoEnergyProdApparentPowerUpdate (str_donnee);
         break;
@@ -2816,11 +2406,66 @@ void TeleinfoReceptionLineStop ()
         TeleinfoEnergyProdGlobalCounterUpdate (str_donnee);
         break;
 
+      case TIC_STD_EASD01:
+        if (teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 0);
+        break;
+
+      case TIC_STD_EASD02:
+        if (teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 1);
+        break;
+
+      case TIC_STD_EASD03:
+        if (teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 2);
+        break;
+
+      case TIC_STD_EASD04:
+        if (teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 3);
+        break;
+
+      case TIC_STD_EASF01:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 0);
+        break;
+
+      case TIC_STD_EASF02:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 1);
+        break;
+
+      case TIC_STD_EASF03:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 2);
+        break;
+
+      case TIC_STD_EASF04:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 3);
+        break;
+
+      case TIC_STD_EASF05:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 4);
+        break;
+
+      case TIC_STD_EASF06:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 5);
+        break;
+
+      case TIC_STD_EASF07:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 6);
+        break;
+
+      case TIC_STD_EASF08:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 7);
+        break;
+
+      case TIC_STD_EASF09:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 8);
+        break;
+
+      case TIC_STD_EASF10:
+        if (!teleinfo_config.distri) TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 9);
+        break;
+
       case TIC_HIS_BASE:
       case TIC_HIS_HCHC:
       case TIC_HIS_EJPHN:
       case TIC_HIS_BBRHCJB:
-      case TIC_STD_EASF01:
       case TIC_EME_EAPP:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 0);
         break;
@@ -2828,51 +2473,42 @@ void TeleinfoReceptionLineStop ()
       case TIC_HIS_HCHP:
       case TIC_HIS_EJPHPM:
       case TIC_HIS_BBRHPJB:
-      case TIC_STD_EASF02:
       case TIC_EME_EAPPM:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 1);
         break;
 
       case TIC_HIS_BBRHCJW:
-      case TIC_STD_EASF03:
       case TIC_EME_EAPHPH:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 2);
         break;
 
       case TIC_HIS_BBRHPJW:
-      case TIC_STD_EASF04:
       case TIC_EME_EAPHPD:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 3);
         break;
 
       case TIC_HIS_BBRHCJR:
-      case TIC_STD_EASF05:
       case TIC_EME_EAPHCH:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 4);
         break;
 
       case TIC_HIS_BBRHPJR:
-      case TIC_STD_EASF06:
       case TIC_EME_EAPHCD:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 5);
         break;
 
-      case TIC_STD_EASF07:
       case TIC_EME_EAPHPE:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 6);
         break;
 
-      case TIC_STD_EASF08:
       case TIC_EME_EAPHCE:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 7);
         break;
 
-      case TIC_STD_EASF09:
       case TIC_EME_EAPJA:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 8);
       break;
 
-      case TIC_STD_EASF10:
       case TIC_EME_EAPHH:
         TeleinfoEnergyConsoIndexCounterUpdate (str_donnee, 9);
         break;
@@ -3027,8 +2663,8 @@ void TeleinfoEnergyInit ()
 
 #ifdef USE_UFILESYS
   // log result
-  if (ufs_type) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Partition mounted"));
-    else AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Partition could not be mounted"));
+  if (ufs_type) AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Partition montée"));
+    else AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Impossible de monter la partition"));
 #endif  // USE_UFILESYS
 
   // remove standard energy display
@@ -3116,12 +2752,12 @@ void TeleinfoEnergyInit ()
     teleinfo_conso.phase[phase].sinsts    = 0;
     teleinfo_conso.phase[phase].pact      = 0;
     teleinfo_conso.phase[phase].preact    = 0;
-    teleinfo_conso.phase[phase].pact_last = 0;
+    teleinfo_conso.phase[phase].papp_last = 0;
     teleinfo_conso.phase[phase].cosphi    = 1000;
   }
 
   // log default method & help command
-  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: Run energyconfig to get help on all Teleinfo commands"));
+  AddLog (LOG_LEVEL_INFO, PSTR ("HLP: energyconfig pour de l'aide sur les commandes Teleinfo"));
 }
 
 // Treatments called every second
@@ -3129,15 +2765,8 @@ void TeleinfoEnergyEverySecond ()
 {
   uint8_t phase, index;
 
-  // if needed, set contract change (keep current speed, messages are decoded so it is the right one)
-  if (teleinfo_sleep.nb_change > TIC_NEW_CONTRACT_TRIGGER)
-  {
-    TeleinfoContractChange ();
-    TasmotaGlobal.restart_flag = 2;
-  }
-
-  // else, if not done, try to enable reception
-  else if (!TeleinfoEnergySerialIsStarted ()) TeleinfoEnergySerialStart ();
+  // if not done, try to enable reception
+  if (!TeleinfoEnergySerialIsStarted ()) TeleinfoEnergySerialStart ();
 
   //   Tasmota energy counters
   // ---------------------------
@@ -3172,7 +2801,7 @@ void TeleinfoEnergyEverySecond ()
       TeleinfoDriverSaveData ();
 
       // log
-      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Midnight shift (%u->%u)"), teleinfo_sleep.day, RtcTime.day_of_month);
+      AddLog (LOG_LEVEL_INFO, PSTR ("TIC: Rotation de minuit (%u->%u)"), teleinfo_sleep.day, RtcTime.day_of_month);
     }
     teleinfo_sleep.day = RtcTime.day_of_month;
 
